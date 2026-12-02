@@ -292,7 +292,7 @@ async def api_chat(req: ChatRequest):
     system_prompt = (
         f"You are SAIL Local AI, a helpful local assistant running on a machine with "
         f"{hw_desc} and {ram_desc}. Be concise, practical, and accurate. "
-        "When tools/skills are available and relevant, call them rather than guessing."
+        "When tools/skills are available and relevant, ALWAYS invoke the tool call directly rather than only printing code blocks or guessing."
     )
     if req.context_room and req.context_room.strip():
         system_prompt += f"\n\n[Shared Context Room — User Background & Notes]\n{req.context_room.strip()}"

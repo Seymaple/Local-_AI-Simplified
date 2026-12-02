@@ -73,11 +73,36 @@ def _pump_queue():
     return 0.05 if _RUNNING else None
 
 
+def _handle_client(conn):
+    with conn:
+        conn.settimeout(5.0)
+        try:
+            raw = conn.recv(65536)
+            if not raw:
+                return
+            req = json.loads(raw.decode("utf-8"))
+        except Exception as exc:
+            try:
+                conn.sendall(json.dumps({"status": "error", "message": str(exc)}).encode("utf-8"))
+            except OSError:
+                pass
+            return
+        res_holder = {}
+        done_ev = threading.Event()
+        _CMD_QUEUE.put((req, res_holder, done_ev))
+        done_ev.wait(timeout=10.0)
+        reply = res_holder.get("data", {"status": "error", "message": "Timed out waiting for Blender main thread"})
+        try:
+            conn.sendall(json.dumps(reply).encode("utf-8"))
+        except OSError:
+            pass
+
+
 def _server_loop(host="127.0.0.1", port=9876):
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind((host, port))
-    sock.listen(4)
+    sock.listen(8)
     sock.settimeout(0.5)
     try:
         while not _STOP_EVENT.is_set():
@@ -85,21 +110,7 @@ def _server_loop(host="127.0.0.1", port=9876):
                 conn, _ = sock.accept()
             except socket.timeout:
                 continue
-            with conn:
-                raw = conn.recv(65536)
-                if not raw:
-                    continue
-                try:
-                    req = json.loads(raw.decode("utf-8"))
-                except Exception as exc:
-                    conn.sendall(json.dumps({"status": "error", "message": str(exc)}).encode("utf-8"))
-                    continue
-                res_holder = {}
-                done_ev = threading.Event()
-                _CMD_QUEUE.put((req, res_holder, done_ev))
-                done_ev.wait(timeout=15.0)
-                reply = res_holder.get("data", {"status": "error", "message": "Timed out waiting for Blender"})
-                conn.sendall(json.dumps(reply).encode("utf-8"))
+            threading.Thread(target=_handle_client, args=(conn,), daemon=True).start()
     finally:
         sock.close()
 
@@ -116,7 +127,8 @@ class SAIL_OT_StartMCP(bpy.types.Operator):
         _RUNNING = True
         _SERVER_THREAD = threading.Thread(target=_server_loop, daemon=True)
         _SERVER_THREAD.start()
-        bpy.app.timers.register(_pump_queue, first_interval=0.05)
+        if not bpy.app.timers.is_registered(_pump_queue):
+            bpy.app.timers.register(_pump_queue, first_interval=0.05, persistent=True)
         self.report({"INFO"}, "SAIL MCP listening on 127.0.0.1:9876")
         return {"FINISHED"}
 
