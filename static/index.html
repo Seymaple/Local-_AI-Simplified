@@ -186,21 +186,16 @@
 
         <div class="guide-cards">
           <div class="guide-card good">
-            <h4>WORKS WELL ON THIS HARDWARE</h4>
-            <ul>
-              <li><strong>Local Coding &amp; Agents (3B–8B Q4_K_M):</strong> Fits entirely in 6 GB VRAM with room for 4K–8K context.</li>
-              <li><strong>Blender MCP:</strong> Lightweight Python socket + <code>bpy</code> script bridge—uses almost <strong>0 extra VRAM</strong> alongside a 4B–8B model.</li>
-              <li><strong>Whisper Speech-to-Text:</strong> <code>whisper-small</code> / <code>medium</code> run fast in ~1–2 GB VRAM.</li>
-              <li><strong>Lightweight Image Gen:</strong> SD 1.5 or SDXL Turbo with <code>--medvram</code> works (~2–5s/image) when the LLM is unloaded.</li>
+            <h4 id="guideGoodTitle">WORKS WELL ON THIS HARDWARE</h4>
+            <ul id="guideGoodList">
+              <li>Detecting your GPU VRAM &amp; System RAM...</li>
             </ul>
           </div>
 
           <div class="guide-card limit">
-            <h4>HITS 6 GB VRAM LIMITS</h4>
-            <ul>
-              <li><strong>14B–70B LLMs:</strong> Spill into 64 GB system RAM over PCIe, dropping speed to ~2–10 tok/s.</li>
-              <li><strong>Unreal / Unity + Local LLM:</strong> Game engines already consume 3–5+ GB VRAM for viewport/shaders, causing VRAM contention.</li>
-              <li><strong>Flux / Full SDXL + LLM together:</strong> Requires unloading one model before running the other.</li>
+            <h4 id="guideLimitTitle">HARDWARE LIMITS</h4>
+            <ul id="guideLimitList">
+              <li>Detecting your GPU VRAM &amp; System RAM...</li>
             </ul>
           </div>
         </div>

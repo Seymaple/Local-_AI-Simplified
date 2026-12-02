@@ -30,6 +30,10 @@ const els = {
   bannerDismissBtn: document.getElementById("bannerDismissBtn"),
   hardwareSubtitle: document.getElementById("hardwareSubtitle"),
   benchmarkHardwareText: document.getElementById("benchmarkHardwareText"),
+  guideGoodTitle: document.getElementById("guideGoodTitle"),
+  guideGoodList: document.getElementById("guideGoodList"),
+  guideLimitTitle: document.getElementById("guideLimitTitle"),
+  guideLimitList: document.getElementById("guideLimitList"),
   gpuName: document.getElementById("gpuName"),
   gpuTemp: document.getElementById("gpuTemp"),
   vramBar: document.getElementById("vramBar"),
@@ -210,6 +214,81 @@ function updateHardwareUI(hw) {
     const ramLine = ram.total_gb ? `${ram.available_gb} / ${ram.total_gb} GB RAM available` : "";
     els.benchmarkHardwareText.textContent = `${gpuLine} · ${ramLine}\n${tierMsg}`;
   }
+
+  updateGuideCards(gpu, ram);
+}
+
+function updateGuideCards(gpu, ram) {
+  if (!els.guideGoodList || !els.guideLimitList) return;
+  const vramGb = gpu.available ? gpu.vram_total_mb / 1024 : 0;
+  const ramGb = ram.total_gb || 0;
+
+  let good = [];
+  let limitTitle = "HARDWARE LIMITS";
+  let limits = [];
+
+  if (vramGb >= 20) {
+    limitTitle = `HITS ${vramGb.toFixed(0)} GB VRAM LIMITS`;
+    good = [
+      "<strong>Flagship 32B Models:</strong> Qwen3 32B &amp; Qwen 2.5 Coder 32B fit comfortably in VRAM at 35–60+ tok/s.",
+      "<strong>Multitasking Workflows:</strong> Run a 14B LLM alongside Whisper CUDA, Blender MCP, or Flux/SDXL.",
+      "<strong>Long Contexts &amp; Vision:</strong> High-context coding, document analysis, and multimodal vision run smoothly.",
+    ];
+    limits = [
+      "<strong>70B+ Models:</strong> Will spill into system RAM unless heavily quantized (Q2/Q3).",
+      "<strong>Massive Batch Rendering + 32B LLM:</strong> Unload the LLM before heavy Unreal/Cycles/video-gen runs.",
+    ];
+  } else if (vramGb >= 11) {
+    limitTitle = `HITS ${vramGb.toFixed(0)} GB VRAM LIMITS`;
+    good = [
+      "<strong>12B–14B Powerhouses:</strong> Qwen3 14B, Phi-4 14B, Qwen 2.5 Coder 14B, Ministral 3 14B &amp; Gemma 4 12B fit in VRAM.",
+      "<strong>Blender MCP + LLM:</strong> Lightweight socket + bpy bridge runs smoothly alongside 8B–14B models.",
+      "<strong>Whisper CUDA &amp; Image Gen:</strong> Whisper medium/large and SDXL/Flux run fast (unload LLM for heavy image gen).",
+    ];
+    limits = [
+      "<strong>32B–70B LLMs:</strong> Spill into system RAM over PCIe, dropping speed noticeably.",
+      "<strong>14B LLM + Unreal/Flux Together:</strong> Unload the LLM first to avoid VRAM contention.",
+    ];
+  } else if (vramGb >= 7.5) {
+    limitTitle = `HITS ${vramGb.toFixed(0)} GB VRAM LIMITS`;
+    good = [
+      "<strong>8B–9B Daily Drivers:</strong> Qwen3.5 9B, Ministral 3 8B, and Qwen3 8B fit in VRAM with room for context.",
+      "<strong>Blender MCP &amp; Coding Skills:</strong> Full tool-calling and Python execution with ~0 extra VRAM.",
+      "<strong>Whisper &amp; Light Image Gen:</strong> Whisper small on CUDA or SD 1.5 / SDXL Turbo (unload LLM first).",
+    ];
+    limits = [
+      "<strong>14B–32B LLMs:</strong> Exceed 8 GB VRAM and spill into system RAM (12B is borderline with long prompts).",
+      "<strong>Unreal / Unity + LLM Together:</strong> Game engines compete for VRAM; close one before running the other.",
+    ];
+  } else if (vramGb >= 5.5) {
+    limitTitle = "HITS 6 GB VRAM LIMITS";
+    good = [
+      "<strong>3B–8B Q4_K_M Models:</strong> Qwen3 8B, Qwen 2.5 Coder 7B, Gemma 3 4B, and Phi-4 Mini fit in 6 GB VRAM.",
+      "<strong>Blender MCP:</strong> Lightweight Python socket + bpy bridge uses ~0 extra VRAM alongside 4B–8B models.",
+      "<strong>Whisper CPU / CUDA:</strong> Whisper base on CPU uses 0 VRAM; Whisper small on CUDA is fast when LLM is unloaded.",
+      "<strong>Light Image Gen:</strong> SD 1.5 or SDXL Turbo with --medvram works (~2–5s/image) when LLM is unloaded.",
+    ];
+    limits = [
+      "<strong>9B–32B LLMs:</strong> Spill into system RAM over PCIe, dropping speed to ~2–10 tok/s.",
+      "<strong>Unreal / Unity + Local LLM:</strong> Game engines already use 3–5+ GB VRAM, causing contention.",
+      "<strong>Flux / Full SDXL + LLM Together:</strong> Unload one before running the other.",
+    ];
+  } else {
+    limitTitle = `HITS CPU / ${ramGb || "?"} GB RAM LIMITS`;
+    good = [
+      "<strong>1.7B–4B Tiny Models:</strong> Qwen3 1.7B, Llama 3.2 3B, Phi-4 Mini, and Qwen3.5 4B run on CPU + system RAM.",
+      "<strong>Offline Whisper (CPU):</strong> whisper-tiny and whisper-base transcribe meetings using 0 GPU VRAM.",
+      "<strong>Notes &amp; Coding Skills:</strong> Python runner, Word (.docx) export, and Blender bpy script generation.",
+    ];
+    limits = [
+      "<strong>8B–32B LLMs:</strong> Too slow or heavy without a dedicated 6–12+ GB NVIDIA GPU.",
+      "<strong>Local Image Gen / Heavy 3D + LLM:</strong> Not recommended on CPU-only / integrated graphics.",
+    ];
+  }
+
+  els.guideLimitTitle.textContent = limitTitle;
+  els.guideGoodList.innerHTML = good.map((item) => `<li>${item}</li>`).join("");
+  els.guideLimitList.innerHTML = limits.map((item) => `<li>${item}</li>`).join("");
 }
 
 function populateModels() {
