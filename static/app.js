@@ -242,8 +242,20 @@ function populateModels() {
   els.modelSelect.disabled = false;
   const installed = (info && info.models) || [];
 
+  const norm = (t) => (t || "").replace(/:latest$/, "");
+  const isTagInstalled = (tag) => installed.some((m) => norm(m) === norm(tag));
+  const getPresetForTag = (tag) => state.presets.find((p) => norm(p.ollama_tag) === norm(tag));
+
+  const fitRank = { "fit-ok": 0, "fit-warn": 1, "fit-no": 2 };
+  const sortScore = (p) => (p.quality_score != null ? p.quality_score : p.vram_estimate_gb * 10);
+
   if (installed.length > 0) {
-    installed.forEach((m) => {
+    const sortedInstalled = [...installed].sort((a, b) => {
+      const pa = getPresetForTag(a);
+      const pb = getPresetForTag(b);
+      return (pb ? sortScore(pb) : 0) - (pa ? sortScore(pa) : 0);
+    });
+    sortedInstalled.forEach((m) => {
       const opt = document.createElement("option");
       opt.value = m;
       opt.textContent = `${m} (installed)`;
@@ -252,15 +264,22 @@ function populateModels() {
     });
   }
 
-  state.presets.forEach((p) => {
-    if (!installed.includes(p.ollama_tag)) {
-      const fit = getModelFitStatus(p);
-      const opt = document.createElement("option");
-      opt.value = p.ollama_tag;
-      opt.textContent = `${p.name}${backend === "ollama" ? ` (${fit.shortLabel})` : ""}`;
-      opt.dataset.installed = "false";
-      els.modelSelect.appendChild(opt);
-    }
+  const runnablePresets = state.presets
+    .filter((p) => !isTagInstalled(p.ollama_tag))
+    .map((p) => ({ preset: p, fit: getModelFitStatus(p) }))
+    .filter((entry) => backend !== "ollama" || entry.fit.cls !== "fit-no")
+    .sort((a, b) => {
+      const rankDiff = fitRank[a.fit.cls] - fitRank[b.fit.cls];
+      if (rankDiff !== 0) return rankDiff;
+      return sortScore(b.preset) - sortScore(a.preset);
+    });
+
+  runnablePresets.forEach(({ preset: p, fit }) => {
+    const opt = document.createElement("option");
+    opt.value = p.ollama_tag;
+    opt.textContent = `${p.name}${backend === "ollama" ? ` (${fit.shortLabel})` : ""}`;
+    opt.dataset.installed = "false";
+    els.modelSelect.appendChild(opt);
   });
   state.lastSelectedModel = els.modelSelect.value;
   updateDownloadBanner();
@@ -338,9 +357,21 @@ function renderSkills() {
 function renderPresets() {
   els.presetsGrid.innerHTML = "";
   const installed = (state.backends.ollama && state.backends.ollama.models) || [];
-  state.presets.forEach((p) => {
-    const isInstalled = installed.includes(p.ollama_tag);
-    const fit = getModelFitStatus(p);
+  const norm = (t) => (t || "").replace(/:latest$/, "");
+  const isTagInstalled = (tag) => installed.some((m) => norm(m) === norm(tag));
+  const fitRank = { "fit-ok": 0, "fit-warn": 1, "fit-no": 2 };
+  const sortScore = (p) => (p.quality_score != null ? p.quality_score : p.vram_estimate_gb * 10);
+
+  const sorted = state.presets
+    .map((p) => ({ preset: p, fit: getModelFitStatus(p) }))
+    .sort((a, b) => {
+      const rankDiff = fitRank[a.fit.cls] - fitRank[b.fit.cls];
+      if (rankDiff !== 0) return rankDiff;
+      return sortScore(b.preset) - sortScore(a.preset);
+    });
+
+  sorted.forEach(({ preset: p, fit }) => {
+    const isInstalled = isTagInstalled(p.ollama_tag);
     const card = document.createElement("div");
     card.className = "preset-card";
     card.innerHTML = `
