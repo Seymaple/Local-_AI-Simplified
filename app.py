@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -107,20 +108,34 @@ async def api_ollama_start():
 
     ollama_exe = shutil.which("ollama")
     if not ollama_exe:
-        candidate = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
-        if candidate.exists():
-            ollama_exe = str(candidate)
+        if sys.platform == "darwin":
+            for cand in ("/opt/homebrew/bin/ollama", "/usr/local/bin/ollama", "/Applications/Ollama.app/Contents/MacOS/Ollama"):
+                if Path(cand).exists():
+                    ollama_exe = cand
+                    break
+        else:
+            candidate = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
+            if candidate.exists():
+                ollama_exe = str(candidate)
 
     if not ollama_exe:
-        return {"started": False, "error": "ollama.exe not found on PATH or in AppData\\Local\\Programs\\Ollama."}
+        return {"started": False, "error": "ollama executable not found."}
 
-    creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-    subprocess.Popen(
-        [ollama_exe, "serve"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        creationflags=creation_flags,
-    )
+    if sys.platform == "win32":
+        creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+        subprocess.Popen(
+            [ollama_exe, "serve"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=creation_flags,
+        )
+    else:
+        subprocess.Popen(
+            [ollama_exe, "serve"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
 
     for _ in range(10):
         await asyncio.sleep(0.5)
@@ -179,13 +194,16 @@ async def api_ollama_unload(req: UnloadModelRequest):
 
 @app.post("/api/ollama/stop")
 async def api_ollama_stop():
-    """Stop Ollama server processes on Windows to free all VRAM."""
-    for proc_name in ("ollama_llama_server.exe", "ollama.exe", "ollama app.exe"):
-        subprocess.run(
-            ["taskkill", "/IM", proc_name, "/F"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+    """Stop Ollama server processes to free all VRAM/Unified Memory."""
+    if sys.platform == "win32":
+        for proc_name in ("ollama_llama_server.exe", "ollama.exe", "ollama app.exe"):
+            subprocess.run(
+                ["taskkill", "/IM", proc_name, "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+    else:
+        subprocess.run(["pkill", "-f", "ollama"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     await asyncio.sleep(0.4)
     status = await check_ollama_status(DEFAULT_OLLAMA_URL)
     return {"stopped": not status.get("running", False), "status": status}

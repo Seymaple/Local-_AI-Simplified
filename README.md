@@ -3,9 +3,9 @@
 **SAIL — Share AI Integration and Learning.**  
 *Built in collaboration with Gemini & Antigravity.*
 
-An all-in-one, beginner-friendly interface for running and interacting with AI locally on Windows laptops and desktops. It automatically detects your **GPU VRAM** and **System RAM**, recommends which local models will run smoothly on your machine (flagging **Recommended**, **Borderline**, or **Not Recommended**), lets you download models right from the browser, and includes offline **Whisper AI** transcription, document export (`.docx`, `.md`, `.txt`), a persistent **Context Room**, and toggleable local **Skills**.
+An all-in-one, beginner-friendly interface for running and interacting with AI locally on **Windows** and **macOS (Apple Silicon & Intel)** laptops and desktops. It automatically detects your **GPU VRAM / Unified Memory** and **System RAM**, recommends which local models will run smoothly on your machine (flagging **Recommended**, **Ultra-Fast But Limited**, **Borderline**, or **Not Recommended**), lets you download models right from the browser, and includes offline **Whisper AI** transcription, document export (`.docx`, `.md`, `.txt`), a persistent **Context Room**, and toggleable local **Skills**.
 
-> **Getting Started:** Download or clone this repository, double-click **`Launch SAIL Lab.bat`**, and start using it—first-time setup handles Python dependencies and Ollama automatically, and opens the UI at `http://127.0.0.1:8000`.
+> **Getting Started:** Download or clone this repository, double-click **`Launch SAIL Lab.bat`** (Windows) or **`Launch SAIL Lab (Mac).command`** (macOS), and start using it—first-time setup handles Python dependencies and Ollama automatically, and opens the UI at `http://127.0.0.1:8000`.
 
 ---
 
@@ -48,10 +48,17 @@ A hardware-aware catalog covering **CPU / 8 GB RAM**, **6 GB VRAM**, **8 GB VRAM
 
 ---
 
-## Quick Start (Windows)
+## Quick Start
+
+### Windows
 1. Clone or download this repository.
 2. Double-click **`Launch SAIL Lab.bat`**.
 3. On first run, it automatically sets up a local `.venv`, installs dependencies from `requirements.txt`, installs/starts **Ollama** if needed, and opens **`http://127.0.0.1:8000`** in your browser.
 4. Pick a **Recommended** model for your hardware in the UI and click **`↓ DOWNLOAD MODEL`**.
+
+### macOS (Apple Silicon M1/M2/M3/M4 & Intel)
+1. Clone or download this repository.
+2. Double-click **`Launch SAIL Lab (Mac).command`** *(if macOS blocks it on first run from a ZIP download, right-click it → **Open**, or run `chmod +x "Launch SAIL Lab (Mac).command"` in Terminal)*.
+3. Apple Silicon Unified Memory (~75% of total RAM) is detected automatically as GPU memory so model recommendations match your Mac.
 
 *(Personal chat history, Context Room notes, `.venv/`, and `playground/` outputs stay local on your machine and are excluded via `.gitignore`.)*
