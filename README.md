@@ -1,8 +1,9 @@
 # Local AI - Simplified (SAIL Local AI Lab)
 
-**SAIL — Share AI Integration and Learning.**
+**SAIL — Share AI Integration and Learning.**  
+*Built in collaboration with Gemini & Antigravity.*
 
-A one-stop, beginner-friendly local AI workbench and Web UI for Windows laptops and desktops. It automatically detects your **GPU VRAM** and **System RAM**, recommends which local models will run smoothly on your machine (flagging **Recommended**, **Borderline**, or **Not Recommended**), lets you download models right from the browser, and includes offline **Whisper AI** transcription, document export (`.docx`, `.md`, `.txt`), a persistent **Context Room**, and toggleable local **Skills**.
+An all-in-one, beginner-friendly interface for running and interacting with AI locally on Windows laptops and desktops. It automatically detects your **GPU VRAM** and **System RAM**, recommends which local models will run smoothly on your machine (flagging **Recommended**, **Borderline**, or **Not Recommended**), lets you download models right from the browser, and includes offline **Whisper AI** transcription, document export (`.docx`, `.md`, `.txt`), a persistent **Context Room**, and toggleable local **Skills**.
 
 ---
 
