@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAIL // LOCAL AI LAB — 01</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">SAIL//01</div>
+      <div>
+        <h1>LOCAL AI LAB</h1>
+        <p class="subtitle" id="hardwareSubtitle">DETECTING HARDWARE...</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="control-group">
+        <label for="backendSelect">01 / BACKEND</label>
+        <select id="backendSelect">
+          <option value="ollama">Ollama (127.0.0.1:11434)</option>
+          <option value="openai_compat">LM Studio / OpenAI (1234)</option>
+          <option value="demo">Demo Mode (No LLM)</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label for="modelSelect">02 / MODEL</label>
+        <select id="modelSelect"></select>
+      </div>
+      <button id="refreshStatusBtn" class="btn-secondary" title="Refresh backends &amp; GPU">↻ SYNC</button>
+      <button id="ollamaToggleBtn" class="btn-secondary" title="Start or stop the local Ollama server">▶ START OLLAMA</button>
+      <button id="unloadModelBtn" class="btn-secondary" title="Unload current model from 6 GB VRAM">⏏ UNLOAD VRAM</button>
+    </div>
+
+    <div class="telemetry-pill" id="telemetryPill">
+      <div class="telemetry-row">
+        <span id="gpuName">GPU: CHECKING...</span>
+        <span id="gpuTemp" class="badge-muted">--°C</span>
+      </div>
+      <div class="vram-bar-wrap">
+        <div class="vram-bar" id="vramBar" style="width: 0%"></div>
+      </div>
+      <div class="telemetry-row small">
+        <span id="vramText">VRAM: -- / -- MB</span>
+        <span id="ramText">RAM: -- / -- GB</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="modelDownloadBanner" class="download-banner" style="display: none;">
+    <div class="download-banner-info">
+      <strong id="bannerModelTitle">Model not installed</strong>
+      <span id="bannerModelMeta" class="hint mono"></span>
+    </div>
+    <div class="download-banner-actions">
+      <div class="vram-bar-wrap" style="width: 160px;">
+        <div class="vram-bar" id="bannerPullBar" style="width: 0%"></div>
+      </div>
+      <span id="bannerPullStatus" class="hint mono">Ready to download via Ollama</span>
+      <button id="bannerPullBtn" class="btn-primary">↓ DOWNLOAD MODEL</button>
+      <button id="bannerDismissBtn" class="btn-mini" title="Dismiss">✕</button>
+    </div>
+  </div>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="chat"><span class="tab-idx">01</span> WORKSPACE &amp; SKILLS</button>
+    <button class="tab" data-tab="benchmark"><span class="tab-idx">02</span> HARDWARE BENCHMARK</button>
+    <button class="tab" data-tab="guide"><span class="tab-idx">03</span> CAPABILITY MATRIX</button>
+    <button class="tab" data-tab="whisper"><span class="tab-idx">04</span> WHISPER &amp; NOTES</button>
+    <span id="backendStatusBadge" class="status-pill">CHECKING BACKENDS...</span>
+  </nav>
+
+  <main>
+    <!-- TAB 1: CHAT & SKILLS -->
+    <section id="tab-chat" class="tab-panel active">
+      <aside class="sidebar">
+        <div class="sidebar-section">
+          <div class="section-row">
+            <h3>01 / CHAT HISTORY</h3>
+            <button id="newChatBtn" class="btn-mini" title="Start a new chat">+ NEW</button>
+          </div>
+          <div id="historyList" class="history-list"></div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="section-row">
+            <h3>02 / CONTEXT ROOM</h3>
+            <span id="contextStatus" class="skill-badge">Empty</span>
+          </div>
+          <p class="hint">Shared system notes injected at the start of every session.</p>
+          <textarea
+            id="contextRoomInput"
+            class="context-textarea"
+            rows="4"
+            placeholder="e.g. Presenting to the Penn State SAIL AI group. Keep code concise and Python-focused..."
+          ></textarea>
+          <button id="openContextRoomBtn" class="btn-context-bar" type="button">OPEN CONTEXT ROOM (0 SPACES) →</button>
+        </div>
+
+        <div class="sidebar-section">
+          <h3>03 / ACTIVE SKILLS</h3>
+          <p class="hint">Toggle local tools exposed to the model.</p>
+          <div id="skillsList" class="skills-list"></div>
+        </div>
+
+        <div class="sidebar-section">
+          <h3>04 / QUICK TRIGGERS</h3>
+          <div class="quick-prompts">
+            <button class="prompt-chip" data-prompt="Check my live GPU VRAM status and summarize what models fit on this laptop.">
+              → CHECK LIVE GPU &amp; VRAM
+            </button>
+            <button class="prompt-chip" data-prompt="Write and run a Python snippet that benchmarks calculating Fibonacci(30) and prints the runtime.">
+              → RUN PYTHON BENCHMARK
+            </button>
+            <button class="prompt-chip" data-prompt="Check if Blender MCP is running, and save a Blender bpy script called torus_knot.py that creates a glowing procedural torus knot.">
+              → BLENDER 3D &amp; MCP CHECK
+            </button>
+            <button class="prompt-chip" data-prompt="List the files in ./playground/ and write a clean README.md there summarizing our SAIL AI test.">
+              → INSPECT PLAYGROUND FILES
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="chat-area">
+        <div id="chatMessages" class="chat-messages">
+          <div class="welcome-card">
+            <div class="welcome-kicker">SYSTEM // READY</div>
+            <h2>SAIL LOCAL AI LAB</h2>
+            <p>
+              Local inference workbench for a <strong>6 GB VRAM laptop (RTX 3060) + 64 GB RAM</strong> targeting
+              <strong>30–60+ tok/s</strong>, with live tool-calling skills for coding, Python execution, GPU telemetry, and Blender <code>bpy</code> / MCP.
+            </p>
+            <p class="hint" id="welcomeHint">Checking for Ollama / LM Studio...</p>
+          </div>
+        </div>
+
+        <form id="chatForm" class="chat-input-bar">
+          <button type="button" id="chatMicBtn" class="btn-secondary" title="Record voice prompt via local Whisper">🎙 MIC</button>
+          <textarea
+            id="chatInput"
+            rows="2"
+            placeholder="Enter prompt, coding task, or skill command... (Enter to send · Shift+Enter for newline)"
+          ></textarea>
+          <button type="submit" id="sendBtn" class="btn-primary">EXECUTE →</button>
+          <button type="button" id="stopBtn" class="btn-stop" style="display: none;">■ STOP</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 2: BENCHMARK -->
+    <section id="tab-benchmark" class="tab-panel">
+      <div class="panel-container">
+        <div class="panel-header">
+          <div>
+            <div class="welcome-kicker">DIAGNOSTICS // HARDWARE &amp; SPEED</div>
+            <h2>HARDWARE &amp; SPEED BENCHMARK</h2>
+            <p class="hint">Detects your GPU/VRAM &amp; RAM tier and runs 3 standardized prompts (Python Coding, Math Reasoning, Live GPU Tool Call) on the active model.</p>
+          </div>
+          <button id="runBenchmarkBtn" class="btn-primary">RUN SUITE →</button>
+        </div>
+        <div id="benchmarkHardwareBox" class="welcome-card">
+          <div class="welcome-kicker">DETECTED MACHINE PROFILE</div>
+          <div id="benchmarkHardwareText" class="hint mono">Checking GPU, VRAM, and System RAM...</div>
+        </div>
+        <div id="benchmarkStatus" class="hint mono"></div>
+        <div id="benchmarkResults" class="benchmark-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: GUIDE -->
+    <section id="tab-guide" class="tab-panel">
+      <div class="panel-container">
+        <div>
+          <div class="welcome-kicker">REFERENCE // HARDWARE</div>
+          <h2>WHAT'S POSSIBLE ON YOUR HARDWARE</h2>
+          <p class="hint">Auto-checked against your detected GPU VRAM and System RAM. Green fits comfortably, amber is borderline/tight, and red exceeds your GPU VRAM.</p>
+        </div>
+
+        <h3 class="section-heading">01 / MODEL TIERS (6 GB · 8 GB · 12 GB VRAM &amp; CPU)</h3>
+        <div id="presetsGrid" class="presets-grid"></div>
+
+        <div class="guide-cards">
+          <div class="guide-card good">
+            <h4>WORKS WELL ON THIS HARDWARE</h4>
+            <ul>
+              <li><strong>Local Coding &amp; Agents (3B–8B Q4_K_M):</strong> Fits entirely in 6 GB VRAM with room for 4K–8K context.</li>
+              <li><strong>Blender MCP:</strong> Lightweight Python socket + <code>bpy</code> script bridge—uses almost <strong>0 extra VRAM</strong> alongside a 4B–8B model.</li>
+              <li><strong>Whisper Speech-to-Text:</strong> <code>whisper-small</code> / <code>medium</code> run fast in ~1–2 GB VRAM.</li>
+              <li><strong>Lightweight Image Gen:</strong> SD 1.5 or SDXL Turbo with <code>--medvram</code> works (~2–5s/image) when the LLM is unloaded.</li>
+            </ul>
+          </div>
+
+          <div class="guide-card limit">
+            <h4>HITS 6 GB VRAM LIMITS</h4>
+            <ul>
+              <li><strong>14B–70B LLMs:</strong> Spill into 64 GB system RAM over PCIe, dropping speed to ~2–10 tok/s.</li>
+              <li><strong>Unreal / Unity + Local LLM:</strong> Game engines already consume 3–5+ GB VRAM for viewport/shaders, causing VRAM contention.</li>
+              <li><strong>Flux / Full SDXL + LLM together:</strong> Requires unloading one model before running the other.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="setup-box">
+          <h4>QUICK SETUP // WINDOWS POWERSHELL</h4>
+          <pre><code>winget install Ollama.Ollama
+ollama pull qwen3:8b
+ollama pull gemma3:4b
+ollama pull phi4-mini</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: WHISPER & NOTES -->
+    <section id="tab-whisper" class="tab-panel">
+      <div class="panel-container">
+        <div class="panel-header">
+          <div>
+            <div class="welcome-kicker">OFFLINE AUDIO // FASTER-WHISPER + LOCAL LLM</div>
+            <h2>WHISPER TRANSCRIPTION &amp; NOTE TAKER</h2>
+            <p class="hint">Record from your microphone or upload audio offline (CPU uses 0 MB VRAM, leaving all 6 GB for Ollama), summarize with your local model, and export as .docx, .md, or .txt.</p>
+          </div>
+          <div class="whisper-controls">
+            <select id="whisperModelSelect" title="Whisper model size">
+              <option value="tiny">whisper-tiny (fastest)</option>
+              <option value="base" selected>whisper-base (balanced)</option>
+              <option value="small">whisper-small (most accurate)</option>
+            </select>
+            <select id="whisperDeviceSelect" title="Compute device">
+              <option value="cpu" selected>CPU (0 VRAM · 64 GB RAM)</option>
+              <option value="cuda">CUDA (RTX 3060 GPU)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="whisper-actions">
+          <button id="whisperMicBtn" class="btn-primary">🎙 RECORD MIC</button>
+          <label class="btn-secondary file-upload-btn">
+            📁 UPLOAD AUDIO (.wav / .mp3 / .m4a / .webm)
+            <input type="file" id="whisperFileInput" accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg" hidden />
+          </label>
+          <button id="whisperClearBtn" class="btn-secondary" title="Clear transcript and notes for a new session">+ NEW / CLEAR</button>
+          <span id="whisperStatus" class="hint mono">Ready. First run downloads the selected Whisper model once (~150 MB).</span>
+        </div>
+
+        <div class="whisper-grid">
+          <div class="whisper-box">
+            <div class="section-row">
+              <h3>01 / TRANSCRIPT</h3>
+              <span class="hint mono">Step 1: Record or upload</span>
+            </div>
+            <textarea id="whisperTranscript" class="whisper-textarea" rows="13" placeholder="Transcribed speech will appear here..."></textarea>
+            <div class="export-bar">
+              <button id="exportTransDocxBtn" class="btn-secondary">↓ EXPORT .DOCX</button>
+              <button id="exportTransMdBtn" class="btn-secondary">↓ EXPORT .MD</button>
+              <button id="exportTransTxtBtn" class="btn-secondary">↓ EXPORT .TXT</button>
+            </div>
+          </div>
+
+          <div class="whisper-box">
+            <div class="section-row">
+              <h3>02 / STRUCTURED NOTES &amp; EXPORT</h3>
+              <input id="exportTitleInput" class="title-input" type="text" value="SAIL_Meeting_Notes" placeholder="Document title" />
+            </div>
+            <div class="section-row">
+              <input
+                id="whisperPromptInput"
+                class="title-input"
+                style="flex: 1;"
+                type="text"
+                value="Summarize into structured notes with bullet points on main key topics and action items."
+                placeholder="Instruction for the local LLM..."
+              />
+              <button id="whisperSummarizeBtn" class="btn-primary">✨ GENERATE NOTES →</button>
+              <button id="whisperStopBtn" class="btn-stop" style="display: none;">■ STOP</button>
+            </div>
+            <textarea id="whisperNotes" class="whisper-textarea" rows="11" placeholder="Click 'GENERATE NOTES →' to have your local LLM summarize the transcript here..."></textarea>
+            <div class="export-bar">
+              <button id="exportDocxBtn" class="btn-secondary">↓ EXPORT .DOCX (WORD)</button>
+              <button id="exportMdBtn" class="btn-secondary">↓ EXPORT .MD</button>
+              <button id="exportTxtBtn" class="btn-secondary">↓ EXPORT .TXT</button>
+              <button id="sendNotesToContextBtn" class="btn-secondary">→ SEND TO CONTEXT ROOM</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- CONTEXT ROOM MODAL -->
+  <div id="contextRoomModal" class="modal-backdrop" style="display: none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="welcome-kicker">SHARED SYSTEM MEMORY</div>
+          <h3>CONTEXT ROOM — EXISTING SPACES</h3>
+        </div>
+        <button id="closeContextRoomBtn" class="modal-close" title="Close and return to chat">✕</button>
+      </div>
+      <p class="hint">All context spaces below are automatically appended to your primary Context Room bio at the start of every chat.</p>
+      <div class="modal-toolbar">
+        <button id="openAddContextBtn" class="btn-primary">+ ADD CONTEXT BOX</button>
+      </div>
+      <div id="contextSpacesList" class="context-spaces-list"></div>
+    </div>
+  </div>
+
+  <!-- ADD CONTEXT BOX OVERLAY -->
+  <div id="addContextModal" class="modal-backdrop modal-top" style="display: none;">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <div>
+          <div class="welcome-kicker">NEW CONTEXT ENTRY</div>
+          <h3>ADD CONTEXT BOX</h3>
+        </div>
+        <button id="closeAddContextBtn" class="modal-close" title="Cancel">✕</button>
+      </div>
+      <input id="newContextTitle" class="title-input" type="text" placeholder="Title (e.g. Course Syllabus, Project Specs, Blender Rules)" />
+      <textarea id="newContextBody" class="whisper-textarea" rows="7" placeholder="Paste or type context to append to the Context Room..."></textarea>
+      <div class="export-bar" style="justify-content: flex-end;">
+        <button id="saveNewContextBtn" class="btn-primary">APPEND TO CONTEXT ROOM →</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

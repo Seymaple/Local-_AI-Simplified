@@ -1,0 +1,334 @@
+"""SAIL Local AI Lab — FastAPI backend & Web UI server."""
+
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from fastapi import FastAPI, File, Form, UploadFile
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from config import DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_COMPAT_URL, get_presets_dict
+from hardware import get_system_snapshot
+from llm_client import check_ollama_status, check_openai_compat_status, stream_chat
+from skills import execute_tool, list_skills
+from skills.notes_export import create_docx_bytes
+from whisper_service import transcribe_audio_bytes
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+
+app = FastAPI(title="SAIL Local AI Lab", version="1.0.0")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+class ChatRequest(BaseModel):
+    backend: str = "demo"  # "ollama" | "openai_compat" | "demo"
+    model: str = "qwen3:8b"
+    base_url: Optional[str] = None
+    messages: List[Dict[str, Any]]
+    enabled_skills: List[str] = ["telemetry", "sandbox", "coding", "blender_3d", "notes_export"]
+    temperature: float = 0.6
+    context_room: Optional[str] = None
+
+
+class SkillTestRequest(BaseModel):
+    tool_name: str
+    arguments: Dict[str, Any] = {}
+
+
+class BenchmarkRequest(BaseModel):
+    backend: str = "demo"
+    model: str = "qwen3:8b"
+    base_url: Optional[str] = None
+
+
+BENCHMARK_SUITES = [
+    {
+        "id": "coding",
+        "title": "Python Coding",
+        "prompt": "Write a concise Python function `merge_intervals(intervals)` with type hints and a 1-line docstring.",
+        "skills": [],
+    },
+    {
+        "id": "reasoning",
+        "title": "Reasoning & Math",
+        "prompt": "A 6 GB GPU holds a 4.8 GB Q4_K_M model plus 0.4 GB KV cache. How many MB of VRAM remain free? Show 2 short steps.",
+        "skills": [],
+    },
+    {
+        "id": "tool_use",
+        "title": "Skill / Tool Calling",
+        "prompt": "Check my live GPU VRAM status using your tool and report the free VRAM in MB.",
+        "skills": ["telemetry"],
+    },
+]
+
+
+@app.get("/")
+async def index():
+    return FileResponse(str(STATIC_DIR / "index.html"))
+
+
+@app.get("/api/hardware")
+async def api_hardware():
+    return get_system_snapshot()
+
+
+@app.get("/api/status")
+async def api_status(
+    ollama_url: str = DEFAULT_OLLAMA_URL,
+    openai_url: str = DEFAULT_OPENAI_COMPAT_URL,
+):
+    ollama = await check_ollama_status(ollama_url)
+    openai_compat = await check_openai_compat_status(openai_url)
+    return {
+        "hardware": get_system_snapshot(),
+        "backends": {
+            "ollama": ollama,
+            "openai_compat": openai_compat,
+        },
+        "presets": get_presets_dict(),
+        "skills": list_skills(),
+    }
+
+
+@app.post("/api/ollama/start")
+async def api_ollama_start():
+    status = await check_ollama_status(DEFAULT_OLLAMA_URL)
+    if status.get("running"):
+        return {"started": True, "status": status}
+
+    ollama_exe = shutil.which("ollama")
+    if not ollama_exe:
+        candidate = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
+        if candidate.exists():
+            ollama_exe = str(candidate)
+
+    if not ollama_exe:
+        return {"started": False, "error": "ollama.exe not found on PATH or in AppData\\Local\\Programs\\Ollama."}
+
+    creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+    subprocess.Popen(
+        [ollama_exe, "serve"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=creation_flags,
+    )
+
+    for _ in range(10):
+        await asyncio.sleep(0.5)
+        status = await check_ollama_status(DEFAULT_OLLAMA_URL)
+        if status.get("running"):
+            return {"started": True, "status": status}
+
+    return {"started": False, "error": "Launched ollama serve, but it did not respond on 127.0.0.1:11434 yet.", "status": status}
+
+
+class UnloadModelRequest(BaseModel):
+    model: str
+
+
+@app.post("/api/ollama/pull")
+async def api_ollama_pull(req: UnloadModelRequest):
+    """Stream model pull progress from Ollama's /api/pull endpoint."""
+    import httpx
+
+    async def pull_gen():
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10.0)) as client:
+                async with client.stream(
+                    "POST",
+                    f"{DEFAULT_OLLAMA_URL}/api/pull",
+                    json={"name": req.model, "stream": True},
+                ) as resp:
+                    if resp.status_code >= 400:
+                        body = await resp.aread()
+                        yield f"data: {json.dumps({'error': body.decode(errors='replace')})}\n\n"
+                        return
+                    async for line in resp.aiter_lines():
+                        if line.strip():
+                            yield f"data: {line}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'error': str(exc)})}\n\n"
+
+    return StreamingResponse(pull_gen(), media_type="text/event-stream")
+
+
+@app.post("/api/ollama/unload")
+async def api_ollama_unload(req: UnloadModelRequest):
+    """Unload a model from VRAM while keeping Ollama running."""
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            await client.post(
+                f"{DEFAULT_OLLAMA_URL}/api/generate",
+                json={"model": req.model, "keep_alive": 0},
+            )
+        return {"unloaded": True, "model": req.model}
+    except Exception as exc:
+        return {"unloaded": False, "error": str(exc)}
+
+
+@app.post("/api/ollama/stop")
+async def api_ollama_stop():
+    """Stop Ollama server processes on Windows to free all VRAM."""
+    for proc_name in ("ollama_llama_server.exe", "ollama.exe", "ollama app.exe"):
+        subprocess.run(
+            ["taskkill", "/IM", proc_name, "/F"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    await asyncio.sleep(0.4)
+    status = await check_ollama_status(DEFAULT_OLLAMA_URL)
+    return {"stopped": not status.get("running", False), "status": status}
+
+
+class ExportRequest(BaseModel):
+    title: str = "SAIL Local AI Notes"
+    content: str
+    fmt: str = "docx"
+
+
+@app.post("/api/transcribe")
+async def api_transcribe(
+    file: UploadFile = File(...),
+    model_size: str = Form("base"),
+    device: str = Form("cpu"),
+):
+    audio_bytes = await file.read()
+    try:
+        result = await asyncio.to_thread(transcribe_audio_bytes, audio_bytes, model_size, device)
+        return {"ok": True, **result}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/export")
+async def api_export(req: ExportRequest):
+    fmt = req.fmt.lower().lstrip(".")
+    safe_title = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in req.title).strip("_") or "sail_notes"
+    if fmt == "docx":
+        data = create_docx_bytes(req.title, req.content)
+        media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    elif fmt == "md":
+        data = req.content.encode("utf-8")
+        media_type = "text/markdown; charset=utf-8"
+    else:
+        fmt = "txt"
+        data = req.content.encode("utf-8")
+        media_type = "text/plain; charset=utf-8"
+
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{safe_title}.{fmt}"'},
+    )
+
+
+@app.post("/api/skill/test")
+async def api_skill_test(req: SkillTestRequest):
+    result = execute_tool(req.tool_name, req.arguments)
+    return {"tool": req.tool_name, "result": json.loads(result)}
+
+
+@app.post("/api/chat")
+async def api_chat(req: ChatRequest):
+    snap = get_system_snapshot()
+    gpu = snap.get("gpu", {})
+    ram = snap.get("ram", {})
+    hw_desc = (
+        f"{gpu.get('name', 'GPU')} ({round(gpu.get('vram_total_mb', 0) / 1024, 1)} GB VRAM)"
+        if gpu.get("available")
+        else "CPU / Integrated Graphics"
+    )
+    ram_desc = f"{ram.get('total_gb', '?')} GB RAM"
+    system_prompt = (
+        f"You are SAIL Local AI, a helpful local assistant running on a machine with "
+        f"{hw_desc} and {ram_desc}. Be concise, practical, and accurate. "
+        "When tools/skills are available and relevant, call them rather than guessing."
+    )
+    if req.context_room and req.context_room.strip():
+        system_prompt += f"\n\n[Shared Context Room — User Background & Notes]\n{req.context_room.strip()}"
+    messages = [{"role": "system", "content": system_prompt}] + req.messages
+
+    async def event_generator():
+        try:
+            async for ev in stream_chat(
+                backend=req.backend,
+                model=req.model,
+                messages=messages,
+                enabled_skills=req.enabled_skills,
+                base_url=req.base_url,
+                temperature=req.temperature,
+            ):
+                yield f"data: {json.dumps(ev)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'error': f'Server stream error: {exc}'})}\n\n"
+        yield "data: {\"type\": \"done\"}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@app.post("/api/benchmark")
+async def api_benchmark(req: BenchmarkRequest):
+    results = []
+    vram_before = get_system_snapshot().get("gpu", {}).get("vram_used_mb")
+
+    for suite in BENCHMARK_SUITES:
+        metrics: Dict[str, Any] = {}
+        tool_calls_used: List[str] = []
+        output_preview = ""
+        error_msg = None
+
+        async for ev in stream_chat(
+            backend=req.backend,
+            model=req.model,
+            messages=[{"role": "user", "content": suite["prompt"]}],
+            enabled_skills=suite["skills"],
+            base_url=req.base_url,
+            temperature=0.2,
+        ):
+            if ev["type"] == "token":
+                output_preview += ev["content"]
+            elif ev["type"] == "tool_call":
+                tool_calls_used.append(ev["name"])
+            elif ev["type"] == "metrics":
+                metrics = ev
+            elif ev["type"] == "error":
+                error_msg = ev["error"]
+
+        results.append(
+            {
+                "id": suite["id"],
+                "title": suite["title"],
+                "ttft_ms": metrics.get("ttft_ms"),
+                "tok_s": metrics.get("tok_s"),
+                "tokens": metrics.get("tokens"),
+                "elapsed_s": metrics.get("elapsed_s"),
+                "tool_calls": tool_calls_used,
+                "preview": output_preview[:240].strip(),
+                "error": error_msg,
+            }
+        )
+
+    vram_after = get_system_snapshot().get("gpu", {}).get("vram_used_mb")
+    return {
+        "backend": req.backend,
+        "model": req.model,
+        "vram_before_mb": vram_before,
+        "vram_after_mb": vram_after,
+        "results": results,
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=False)
