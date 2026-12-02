@@ -17,6 +17,7 @@ The main chat workspace for interacting with your local models (via **Ollama** o
 - **Chat History (`01 / CHAT HISTORY`):** Automatically saves conversations in your browser (`localStorage`) so you can revisit or delete them anytime.
 - **Context Room (`02 / CONTEXT ROOM`):** Share your background, role, or project notes once—plus append extra Context Spaces in a pop-out modal—so the model knows your context from the start of every chat.
 - **Active Skills (`03 / ACTIVE SKILLS`):** Toggle built-in local tools (`GPU & System Telemetry`, `Python Code Runner`, `Workspace File Tools`, `Blender 3D & MCP Bridge`, and `Notes & Document Export`), or install additional integrations from **`+ CATALOG`** (Web Fetch, arXiv, CSV Analyzer, Live Blender MCP, Unreal, After Effects, Unity).
+  - **Blender Live MCP Plugin (`docs/blender_mcp_addon.py`):** Includes a lightweight, optional 1-file Blender addon/plugin in `docs/blender_mcp_addon.py` (`Edit → Preferences → Add-ons → Install...`) that opens a local bridge on port `9876` so your local AI can inspect scenes and run `bpy` commands directly—no separate external MCP server needed (compatible with standard port `9876` Blender MCP bridges).
   > **⚠ MCP & Bridge Risk Notice:** MCP/socket integrations (learn more at [modelcontextprotocol.io](https://modelcontextprotocol.io)) allow the local AI to execute scripts or modify open scenes/projects. Save backups and only enable them on trusted files.
 
 ---
