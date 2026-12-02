@@ -16,7 +16,8 @@ The main chat workspace for interacting with your local models (via **Ollama** o
 - **Top Control Bar:** Switch backends/models, start or stop Ollama, unload VRAM with one click, and monitor live GPU VRAM, temperature, and system RAM.
 - **Chat History (`01 / CHAT HISTORY`):** Automatically saves conversations in your browser (`localStorage`) so you can revisit or delete them anytime.
 - **Context Room (`02 / CONTEXT ROOM`):** Share your background, role, or project notes once—plus append extra Context Spaces in a pop-out modal—so the model knows your context from the start of every chat.
-- **Active Skills (`03 / ACTIVE SKILLS`):** Toggle built-in local tools (`GPU & System Telemetry`, `Python Code Runner`, `Workspace File Tools`, `Blender 3D & MCP Bridge`, and `Notes & Document Export`), plus a **`🎙 MIC`** button for voice prompts and a **`■ STOP`** button to end generation mid-stream.
+- **Active Skills (`03 / ACTIVE SKILLS`):** Toggle built-in local tools (`GPU & System Telemetry`, `Python Code Runner`, `Workspace File Tools`, `Blender 3D & MCP Bridge`, and `Notes & Document Export`), or install additional integrations from **`+ CATALOG`** (Web Fetch, arXiv, CSV Analyzer, Live Blender MCP, Unreal, After Effects, Unity).
+  > **⚠ MCP & Bridge Risk Notice:** MCP/socket integrations (learn more at [modelcontextprotocol.io](https://modelcontextprotocol.io)) allow the local AI to execute scripts or modify open scenes/projects. Save backups and only enable them on trusted files.
 
 ---
 

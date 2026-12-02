@@ -418,11 +418,19 @@ els.bannerPullBtn.addEventListener("click", () => {
   }
 });
 
+function isMcpSkill(id, name = "") {
+  const s = `${id} ${name}`.toLowerCase();
+  return s.includes("mcp") || s.includes("blender") || s.includes("unreal") || s.includes("unity") || s.includes("after_effects");
+}
+
 function renderSkills() {
   els.skillsList.innerHTML = "";
   state.skills.forEach((s) => {
     const card = document.createElement("div");
     card.className = "skill-card";
+    const mcpNotice = isMcpSkill(s.id, s.name)
+      ? `<div class="hint" style="color: var(--warn); font-size: 11px;">⚠ Executes local commands/scripts — save backups. <a href="https://modelcontextprotocol.io" target="_blank" rel="noopener noreferrer">modelcontextprotocol.io ↗</a></div>`
+      : "";
     card.innerHTML = `
       <div class="skill-header">
         <label class="skill-title">
@@ -432,6 +440,7 @@ function renderSkills() {
         <span class="skill-badge">${s.badge}</span>
       </div>
       <p class="hint">${s.description}</p>
+      ${mcpNotice}
     `;
     els.skillsList.appendChild(card);
   });
@@ -461,6 +470,9 @@ async function openSkillCatalog() {
     els.skillCatalogList.innerHTML = "";
     (data.catalog || []).forEach((item) => {
       const fit = getSkillFit(item.min_vram_gb);
+      const mcpWarn = isMcpSkill(item.id, item.name)
+        ? `<div class="hint" style="color: var(--warn); font-size: 11px;">⚠ Risk: executes local scripts/changes in your open app — save backups first. <a href="https://modelcontextprotocol.io" target="_blank" rel="noopener noreferrer">modelcontextprotocol.io ↗</a></div>`
+        : "";
       const card = document.createElement("div");
       card.className = "context-space-item";
       card.innerHTML = `
@@ -472,6 +484,7 @@ async function openSkillCatalog() {
           <span class="fit-badge ${fit.cls}">${fit.label}</span>
         </div>
         <div class="hint">${escapeHtml(item.description)}</div>
+        ${mcpWarn}
         <div class="section-row">
           <span class="hint mono">Pairs with: ${escapeHtml(item.recommended_models)}</span>
           <label class="skill-title">
