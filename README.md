@@ -5,6 +5,8 @@
 
 An all-in-one, beginner-friendly interface for running and interacting with AI locally on Windows laptops and desktops. It automatically detects your **GPU VRAM** and **System RAM**, recommends which local models will run smoothly on your machine (flagging **Recommended**, **Borderline**, or **Not Recommended**), lets you download models right from the browser, and includes offline **Whisper AI** transcription, document export (`.docx`, `.md`, `.txt`), a persistent **Context Room**, and toggleable local **Skills**.
 
+> **Getting Started:** Download or clone this repository, double-click **`Launch SAIL Lab.bat`**, and start using it—first-time setup handles Python dependencies and Ollama automatically, and opens the UI at `http://127.0.0.1:8000`.
+
 ---
 
 ## Interface Overview
