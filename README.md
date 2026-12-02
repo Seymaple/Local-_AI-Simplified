@@ -34,7 +34,7 @@ Detects your exact GPU, free VRAM, and available RAM to show your hardware tier,
 ### 03 / Capability Matrix & Model Downloader
 ![Capability Matrix](docs/screenshots/03-capability-matrix.png)
 
-A hardware-aware catalog covering **CPU / 8 GB RAM**, **6 GB VRAM**, **8 GB VRAM**, and **12 GB VRAM** (e.g., RTX 5070 Ti) tiers—including `Phi-4 Mini`, `Qwen3.5 4B/9B`, `Gemma 3 4B`, `Qwen 2.5 Coder 7B`, `Qwen3 8B`, `Ministral 3 8B/14B`, `Gemma 4 12B`, and `Phi-4 14B`. Each card is automatically tagged **Recommended**, **Borderline**, or **Not Recommended** for your detected GPU/RAM and includes a one-click **`↓ PULL`** button.
+A hardware-aware catalog covering **CPU / 8 GB RAM**, **6 GB VRAM**, **8 GB VRAM**, **12 GB VRAM** (e.g., RTX 5070 Ti), and **24–32 GB VRAM** (e.g., RTX 4090 / 5090) tiers—including `Phi-4 Mini`, `Qwen3.5 4B/9B`, `Gemma 3 4B`, `Qwen 2.5 Coder 7B/14B/32B`, `Qwen3 8B/14B/32B`, `DeepSeek-R1 8B/14B`, `Ministral 3 8B/14B`, `Gemma 4 12B`, and `Phi-4 14B`. Each card is automatically tagged **Recommended**, **Borderline**, or **Not Recommended** for your detected GPU/RAM and includes a one-click **`↓ PULL`** button.
 
 ---
 
