@@ -1,24 +1,52 @@
-# Local AI - Simplified
+# Local AI - Simplified (SAIL Local AI Lab)
 
-A lightweight, one-stop local AI workbench, Web UI, offline **Whisper AI** note-taker, and modular **Skills** runner for Windows laptops & desktops. Automatically detects your GPU VRAM and System RAM and flags which models are **Recommended**, **Borderline**, or **Not Recommended** for your hardware.
+**SAIL — Share AI Integration and Learning.**
 
-## Features
-- **One-Click Windows Launcher:** Double-click `Launch SAIL Lab.bat` to auto-install dependencies (`.venv`), install/start **Ollama**, and open `http://127.0.0.1:8000`.
-- **In-UI Model Downloads:** Select any un-downloaded preset in the dropdown (or in `03 CAPABILITY MATRIX`) and click **`↓ DOWNLOAD MODEL`** with live progress.
-- **Hardware-Aware Model Tiers:**
-  - **CPU / 8 GB RAM & 4–6 GB VRAM:** `phi4-mini` (3.8B), `qwen3.5:4b`, `gemma3:4b`, `qwen2.5-coder:7b`, `qwen3:8b`
-  - **8 GB VRAM / 16 GB Unified:** `qwen3.5:9b`, `ministral-3:8b`
-  - **12 GB VRAM (e.g. RTX 5070 Ti):** `gemma4:12b`, `ministral-3:14b`, `phi4` (14B)
-- **Offline Whisper AI & Document Export (`04 WHISPER & NOTES`):** Record from mic or upload audio (`.wav`, `.mp3`, `.m4a`, `.webm`), summarize with your local LLM, and export untouched transcripts or structured notes as `.docx`, `.md`, or `.txt`.
-- **Default Modular Skills (`skills/`):**
-  - `telemetry`: Live GPU VRAM, temperature, and RAM stats (`nvidia-smi` + Windows RAM)
-  - `sandbox`: Isolated Python snippet runner
-  - `coding`: Safe file read/write inside `./playground/`
-  - `blender_3d`: Blender `bpy` script saving & MCP socket check (`localhost:9876`)
-  - `notes_export`: Markdown notes & `.docx` export
-- **Context Room & Chat History:** Saved locally in your browser (`localStorage`) so your personal notes and chat history never leave your machine.
+A one-stop, beginner-friendly local AI workbench and Web UI for Windows laptops and desktops. It automatically detects your **GPU VRAM** and **System RAM**, recommends which local models will run smoothly on your machine (flagging **Recommended**, **Borderline**, or **Not Recommended**), lets you download models right from the browser, and includes offline **Whisper AI** transcription, document export (`.docx`, `.md`, `.txt`), a persistent **Context Room**, and toggleable local **Skills**.
+
+---
+
+## Interface Overview
+
+### 01 / Workspace & Skills
+![Workspace and Skills](docs/screenshots/01-workspace-skills.png)
+
+The main chat workspace for interacting with your local models (via **Ollama** or any **OpenAI-compatible** server like LM Studio):
+- **Top Control Bar:** Switch backends/models, start or stop Ollama, unload VRAM with one click, and monitor live GPU VRAM, temperature, and system RAM.
+- **Chat History (`01 / CHAT HISTORY`):** Automatically saves conversations in your browser (`localStorage`) so you can revisit or delete them anytime.
+- **Context Room (`02 / CONTEXT ROOM`):** Share your background, role, or project notes once—plus append extra Context Spaces in a pop-out modal—so the model knows your context from the start of every chat.
+- **Active Skills (`03 / ACTIVE SKILLS`):** Toggle built-in local tools (`GPU & System Telemetry`, `Python Code Runner`, `Workspace File Tools`, `Blender 3D & MCP Bridge`, and `Notes & Document Export`), plus a **`🎙 MIC`** button for voice prompts and a **`■ STOP`** button to end generation mid-stream.
+
+---
+
+### 02 / Hardware Benchmark
+![Hardware Benchmark](docs/screenshots/02-hardware-benchmark.png)
+
+Detects your exact GPU, free VRAM, and available RAM to show your hardware tier, then runs a 3-prompt benchmark suite (**Python Coding**, **Math Reasoning**, and **Live GPU Skill Calling**) to measure real **tokens/sec**, **Time-To-First-Token (TTFT)**, and **VRAM impact** on your machine.
+
+---
+
+### 03 / Capability Matrix & Model Downloader
+![Capability Matrix](docs/screenshots/03-capability-matrix.png)
+
+A hardware-aware catalog covering **CPU / 8 GB RAM**, **6 GB VRAM**, **8 GB VRAM**, and **12 GB VRAM** (e.g., RTX 5070 Ti) tiers—including `Phi-4 Mini`, `Qwen3.5 4B/9B`, `Gemma 3 4B`, `Qwen 2.5 Coder 7B`, `Qwen3 8B`, `Ministral 3 8B/14B`, `Gemma 4 12B`, and `Phi-4 14B`. Each card is automatically tagged **Recommended**, **Borderline**, or **Not Recommended** for your detected GPU/RAM and includes a one-click **`↓ PULL`** button.
+
+---
+
+### 04 / Whisper Transcription & Note Taker
+![Whisper Transcription and Note Taker](docs/screenshots/04-whisper-notes.png)
+
+100% offline speech-to-text powered by **`faster-whisper`** (runs on **CPU + System RAM** by default so all GPU VRAM stays free for your LLM, or on **CUDA** for faster processing of long recordings):
+- Record directly from your microphone or upload `.wav`, `.mp3`, `.m4a`, `.webm`, or `.ogg` audio.
+- Export the **untouched raw transcript** as `.docx`, `.md`, or `.txt`.
+- Customize the summary prompt and click **`✨ GENERATE NOTES →`** to turn the transcript into clean, structured notes—then export as `.docx` / `.md` / `.txt` or append straight to your **Context Room**.
+
+---
 
 ## Quick Start (Windows)
 1. Clone or download this repository.
 2. Double-click **`Launch SAIL Lab.bat`**.
-3. Wait for first-time setup (`.venv` + Ollama) to finish, then pull a **Recommended** model for your hardware right from the UI.
+3. On first run, it automatically sets up a local `.venv`, installs dependencies from `requirements.txt`, installs/starts **Ollama** if needed, and opens **`http://127.0.0.1:8000`** in your browser.
+4. Pick a **Recommended** model for your hardware in the UI and click **`↓ DOWNLOAD MODEL`**.
+
+*(Personal chat history, Context Room notes, `.venv/`, and `playground/` outputs stay local on your machine and are excluded via `.gitignore`.)*
