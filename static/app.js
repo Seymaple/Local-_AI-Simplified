@@ -55,6 +55,10 @@ const els = {
   newContextTitle: document.getElementById("newContextTitle"),
   newContextBody: document.getElementById("newContextBody"),
   saveNewContextBtn: document.getElementById("saveNewContextBtn"),
+  openSkillCatalogBtn: document.getElementById("openSkillCatalogBtn"),
+  skillCatalogModal: document.getElementById("skillCatalogModal"),
+  closeSkillCatalogBtn: document.getElementById("closeSkillCatalogBtn"),
+  skillCatalogList: document.getElementById("skillCatalogList"),
   skillsList: document.getElementById("skillsList"),
   chatMessages: document.getElementById("chatMessages"),
   chatForm: document.getElementById("chatForm"),
@@ -432,6 +436,78 @@ function renderSkills() {
     els.skillsList.appendChild(card);
   });
 }
+
+function getSkillFit(minVramGb) {
+  if (!minVramGb || minVramGb <= 0) {
+    return { label: "✓ FITS ALL TIERS", cls: "fit-ok" };
+  }
+  const gpu = (state.hardware && state.hardware.gpu) || {};
+  const vramGb = gpu.available ? gpu.vram_total_mb / 1024 : 0;
+  if (vramGb >= minVramGb) {
+    return { label: "✓ FITS YOUR GPU", cls: "fit-ok" };
+  }
+  if (vramGb >= minVramGb - 2.0 && vramGb > 0) {
+    return { label: `⚠ TIGHT (${minVramGb} GB REC)`, cls: "fit-warn" };
+  }
+  return { label: `✕ NEEDS ${minVramGb}+ GB VRAM`, cls: "fit-no" };
+}
+
+async function openSkillCatalog() {
+  els.skillCatalogModal.style.display = "flex";
+  els.skillCatalogList.innerHTML = `<div class="hint mono">Loading skill catalog...</div>`;
+  try {
+    const res = await fetch("/api/skills/catalog");
+    const data = await res.json();
+    els.skillCatalogList.innerHTML = "";
+    (data.catalog || []).forEach((item) => {
+      const fit = getSkillFit(item.min_vram_gb);
+      const card = document.createElement("div");
+      card.className = "context-space-item";
+      card.innerHTML = `
+        <div class="section-row">
+          <div>
+            <strong>${escapeHtml(item.name)}</strong>
+            <span class="skill-badge" style="margin-left:6px;">${escapeHtml(item.badge)}</span>
+          </div>
+          <span class="fit-badge ${fit.cls}">${fit.label}</span>
+        </div>
+        <div class="hint">${escapeHtml(item.description)}</div>
+        <div class="section-row">
+          <span class="hint mono">Pairs with: ${escapeHtml(item.recommended_models)}</span>
+          <label class="skill-title">
+            <input type="checkbox" class="catalog-check" ${item.installed ? "checked" : ""} />
+            ${item.installed ? "Installed" : "Install &amp; Enable"}
+          </label>
+        </div>
+      `;
+      const cb = card.querySelector(".catalog-check");
+      cb.addEventListener("change", async () => {
+        cb.disabled = true;
+        const endpoint = cb.checked ? "/api/skills/install" : "/api/skills/uninstall";
+        const r = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ skill_id: item.id }),
+        });
+        const out = await r.json();
+        if (out.skills) {
+          state.skills = out.skills;
+          renderSkills();
+        }
+        cb.disabled = false;
+        openSkillCatalog();
+      });
+      els.skillCatalogList.appendChild(card);
+    });
+  } catch (err) {
+    els.skillCatalogList.innerHTML = `<div class="hint">Failed to load catalog: ${err.message}</div>`;
+  }
+}
+
+els.openSkillCatalogBtn.addEventListener("click", openSkillCatalog);
+els.closeSkillCatalogBtn.addEventListener("click", () => {
+  els.skillCatalogModal.style.display = "none";
+});
 
 function renderPresets() {
   els.presetsGrid.innerHTML = "";

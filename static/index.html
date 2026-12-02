@@ -103,7 +103,10 @@
         </div>
 
         <div class="sidebar-section">
-          <h3>03 / ACTIVE SKILLS</h3>
+          <div class="section-row">
+            <h3>03 / ACTIVE SKILLS</h3>
+            <button id="openSkillCatalogBtn" class="btn-mini" title="Browse &amp; install more skills">+ CATALOG</button>
+          </div>
           <p class="hint">Toggle local tools exposed to the model.</p>
           <div id="skillsList" class="skills-list"></div>
         </div>
@@ -319,6 +322,21 @@ ollama pull phi4-mini</code></pre>
       <div class="export-bar" style="justify-content: flex-end;">
         <button id="saveNewContextBtn" class="btn-primary">APPEND TO CONTEXT ROOM →</button>
       </div>
+    </div>
+  </div>
+
+  <!-- SKILL CATALOG MODAL -->
+  <div id="skillCatalogModal" class="modal-backdrop" style="display: none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="welcome-kicker">EXTENSIONS // HARDWARE-AWARE</div>
+          <h3>SKILL CATALOG — ADD INTEGRATIONS</h3>
+        </div>
+        <button id="closeSkillCatalogBtn" class="modal-close" title="Close">✕</button>
+      </div>
+      <p class="hint">Check or install skills tailored to your GPU VRAM &amp; RAM. Installed skills immediately appear in <strong>03 / ACTIVE SKILLS</strong>.</p>
+      <div id="skillCatalogList" class="context-spaces-list"></div>
     </div>
   </div>
 

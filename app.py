@@ -16,8 +16,9 @@ from pydantic import BaseModel
 from config import DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_COMPAT_URL, get_presets_dict
 from hardware import get_system_snapshot
 from llm_client import check_ollama_status, check_openai_compat_status, stream_chat
-from skills import execute_tool, list_skills
+from skills import INSTALLED_DIR, execute_tool, list_skills
 from skills.notes_export import create_docx_bytes
+from skills_catalog import SKILL_CATALOG
 from whisper_service import transcribe_audio_bytes
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -188,6 +189,45 @@ async def api_ollama_stop():
     await asyncio.sleep(0.4)
     status = await check_ollama_status(DEFAULT_OLLAMA_URL)
     return {"stopped": not status.get("running", False), "status": status}
+
+
+class SkillInstallRequest(BaseModel):
+    skill_id: str
+
+
+@app.get("/api/skills/catalog")
+async def api_skills_catalog():
+    installed_ids = {s["id"] for s in list_skills()}
+    items = []
+    for entry in SKILL_CATALOG:
+        items.append({
+            "id": entry["id"],
+            "name": entry["name"],
+            "badge": entry["badge"],
+            "min_vram_gb": entry["min_vram_gb"],
+            "recommended_models": entry["recommended_models"],
+            "description": entry["description"],
+            "installed": entry["id"] in installed_ids,
+        })
+    return {"catalog": items}
+
+
+@app.post("/api/skills/install")
+async def api_skills_install(req: SkillInstallRequest):
+    entry = next((e for e in SKILL_CATALOG if e["id"] == req.skill_id), None)
+    if not entry:
+        return {"ok": False, "error": f"Unknown catalog skill: {req.skill_id}"}
+    target = INSTALLED_DIR / f"{entry['id']}.py"
+    target.write_text(entry["code"], encoding="utf-8")
+    return {"ok": True, "installed": entry["id"], "skills": list_skills()}
+
+
+@app.post("/api/skills/uninstall")
+async def api_skills_uninstall(req: SkillInstallRequest):
+    target = INSTALLED_DIR / f"{req.skill_id}.py"
+    if target.exists():
+        target.unlink()
+    return {"ok": True, "uninstalled": req.skill_id, "skills": list_skills()}
 
 
 class ExportRequest(BaseModel):
