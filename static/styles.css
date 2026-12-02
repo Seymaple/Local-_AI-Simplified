@@ -485,6 +485,12 @@ main {
   background: rgba(13, 138, 85, 0.08);
 }
 
+.fit-badge.fit-fast {
+  color: var(--signal);
+  border-color: var(--signal);
+  background: rgba(0, 87, 255, 0.06);
+}
+
 .fit-badge.fit-warn {
   color: var(--warn);
   border-color: var(--warn);

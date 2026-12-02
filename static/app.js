@@ -118,6 +118,19 @@ function getModelFitStatus(preset) {
   const need = preset.vram_estimate_gb || 0;
 
   if (vramGb > 0) {
+    const undersized =
+      (vramGb >= 20 && need < 7.0) ||
+      (vramGb >= 11 && need < 4.5) ||
+      (vramGb >= 7.5 && need < 2.8);
+
+    if (undersized) {
+      return {
+        label: "⚡ ULTRA-FAST BUT LIMITED",
+        shortLabel: "Ultra-Fast, Limited (better for your setup)",
+        cls: "fit-fast",
+        note: "Runs super fast, but better/smarter models are available for your setup.",
+      };
+    }
     if (vramGb >= need + 0.8) {
       return {
         label: "✓ RECOMMENDED",
@@ -329,7 +342,7 @@ function populateModels() {
   const isTagInstalled = (tag) => installed.some((m) => norm(m) === norm(tag));
   const getPresetForTag = (tag) => state.presets.find((p) => norm(p.ollama_tag) === norm(tag));
 
-  const fitRank = { "fit-ok": 0, "fit-warn": 1, "fit-no": 2 };
+  const fitRank = { "fit-ok": 0, "fit-fast": 1, "fit-warn": 2, "fit-no": 3 };
   const sortScore = (p) => (p.quality_score != null ? p.quality_score : p.vram_estimate_gb * 10);
 
   if (installed.length > 0) {
@@ -527,7 +540,7 @@ function renderPresets() {
   const installed = (state.backends.ollama && state.backends.ollama.models) || [];
   const norm = (t) => (t || "").replace(/:latest$/, "");
   const isTagInstalled = (tag) => installed.some((m) => norm(m) === norm(tag));
-  const fitRank = { "fit-ok": 0, "fit-warn": 1, "fit-no": 2 };
+  const fitRank = { "fit-ok": 0, "fit-fast": 1, "fit-warn": 2, "fit-no": 3 };
   const sortScore = (p) => (p.quality_score != null ? p.quality_score : p.vram_estimate_gb * 10);
 
   const sorted = state.presets
