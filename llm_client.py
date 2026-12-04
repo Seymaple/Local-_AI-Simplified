@@ -16,10 +16,20 @@ async def check_ollama_status(base_url: str = DEFAULT_OLLAMA_URL) -> Dict[str, A
             resp = await client.get(f"{base_url.rstrip('/')}/api/tags")
             resp.raise_for_status()
             data = resp.json()
-            models = [m.get("name") for m in data.get("models", []) if m.get("name")]
-            return {"running": True, "backend": "ollama", "url": base_url, "models": models}
+            models = []
+            models_info = []
+            for m in data.get("models", []):
+                name = m.get("name")
+                if name:
+                    models.append(name)
+                    size_bytes = m.get("size") or 0
+                    models_info.append({
+                        "name": name,
+                        "size_gb": round(size_bytes / (1024 ** 3), 2) if size_bytes else None,
+                    })
+            return {"running": True, "backend": "ollama", "url": base_url, "models": models, "models_info": models_info}
     except Exception as exc:
-        return {"running": False, "backend": "ollama", "url": base_url, "models": [], "error": str(exc)}
+        return {"running": False, "backend": "ollama", "url": base_url, "models": [], "models_info": [], "error": str(exc)}
 
 
 async def check_openai_compat_status(base_url: str = DEFAULT_OPENAI_COMPAT_URL) -> Dict[str, Any]:
@@ -127,6 +137,7 @@ async def stream_chat(
     base_url: Optional[str] = None,
     temperature: float = 0.6,
     max_tool_rounds: int = 4,
+    think: bool = True,
 ) -> AsyncGenerator[Dict[str, Any], None]:
     """Stream chat responses and automatically execute skill tool calls."""
     if backend == "demo":
@@ -139,7 +150,7 @@ async def stream_chat(
 
     if backend == "ollama":
         url = (base_url or DEFAULT_OLLAMA_URL).rstrip("/") + "/api/chat"
-        async for ev in _stream_ollama_loop(url, model, convo, tools, temperature, max_tool_rounds):
+        async for ev in _stream_ollama_loop(url, model, convo, tools, temperature, max_tool_rounds, think=think):
             yield ev
     elif backend == "openai_compat":
         url = (base_url or DEFAULT_OPENAI_COMPAT_URL).rstrip("/") + "/chat/completions"
@@ -156,6 +167,7 @@ async def _stream_ollama_loop(
     tools: List[Dict[str, Any]],
     temperature: float,
     max_rounds: int,
+    think: bool = True,
 ) -> AsyncGenerator[Dict[str, Any], None]:
     overall_start = time.perf_counter()
     first_token_time: Optional[float] = None
@@ -170,6 +182,8 @@ async def _stream_ollama_loop(
                 "stream": True,
                 "options": {"temperature": temperature},
             }
+            if not think:
+                payload["think"] = False
             if tools:
                 payload["tools"] = tools
 

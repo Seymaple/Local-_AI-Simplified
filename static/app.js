@@ -11,6 +11,8 @@ const state = {
   currentChatId: null,
   history: [],
   contextSpaces: [],
+  attachedDocs: [],
+  attachedImages: [],
   isStreaming: false,
   abortController: null,
 };
@@ -55,11 +57,18 @@ const els = {
   newContextTitle: document.getElementById("newContextTitle"),
   newContextBody: document.getElementById("newContextBody"),
   saveNewContextBtn: document.getElementById("saveNewContextBtn"),
+  exportBackupBtn: document.getElementById("exportBackupBtn"),
+  importBackupInput: document.getElementById("importBackupInput"),
+  backupStatus: document.getElementById("backupStatus"),
   openSkillCatalogBtn: document.getElementById("openSkillCatalogBtn"),
   skillCatalogModal: document.getElementById("skillCatalogModal"),
   closeSkillCatalogBtn: document.getElementById("closeSkillCatalogBtn"),
   skillCatalogList: document.getElementById("skillCatalogList"),
   skillsList: document.getElementById("skillsList"),
+  chatDropZone: document.getElementById("chatDropZone"),
+  attachmentsBar: document.getElementById("attachmentsBar"),
+  chatAttachInput: document.getElementById("chatAttachInput"),
+  thinkToggle: document.getElementById("thinkToggle"),
   chatMessages: document.getElementById("chatMessages"),
   chatForm: document.getElementById("chatForm"),
   chatInput: document.getElementById("chatInput"),
@@ -69,6 +78,10 @@ const els = {
   runBenchmarkBtn: document.getElementById("runBenchmarkBtn"),
   benchmarkStatus: document.getElementById("benchmarkStatus"),
   benchmarkResults: document.getElementById("benchmarkResults"),
+  customModelTagInput: document.getElementById("customModelTagInput"),
+  customModelPullBtn: document.getElementById("customModelPullBtn"),
+  customModelPullStatus: document.getElementById("customModelPullStatus"),
+  installedModelsBar: document.getElementById("installedModelsBar"),
   presetsGrid: document.getElementById("presetsGrid"),
   whisperModelSelect: document.getElementById("whisperModelSelect"),
   whisperDeviceSelect: document.getElementById("whisperDeviceSelect"),
@@ -101,10 +114,10 @@ document.querySelectorAll(".tab").forEach((btn) => {
   });
 });
 
-// Quick prompts
+// Starter workflows
 document.querySelectorAll(".prompt-chip").forEach((chip) => {
   chip.addEventListener("click", () => {
-    els.chatInput.value = chip.dataset.prompt;
+    els.chatInput.value = (chip.dataset.prompt || "").replace(/\\n/g, "\n");
     els.chatInput.focus();
   });
 });
@@ -211,13 +224,14 @@ function updateHardwareUI(hw) {
       tierMsg = `Tier: Low VRAM (${vramGb} GB) — Best with 3B–4B models (Phi-4-Mini, Gemma 3 4B).`;
     }
   } else {
-    els.gpuName.textContent = "CPU / No NVIDIA GPU";
+    const fallbackName = gpu.name || "CPU / Integrated GPU";
+    els.gpuName.textContent = fallbackName;
     els.gpuTemp.textContent = "--";
     els.vramText.textContent = "VRAM: N/A (CPU)";
     if (els.hardwareSubtitle) {
-      els.hardwareSubtitle.textContent = `CPU WORKBENCH · ${ramTotal}`;
+      els.hardwareSubtitle.textContent = `${fallbackName.toUpperCase()} · ${ramTotal}`;
     }
-    tierMsg = `Tier: CPU / System RAM (${ramTotal}) — Best with smaller models (Phi-4-Mini 3.8B, Gemma 3 4B) and CPU Whisper.`;
+    tierMsg = `Tier: CPU / System RAM (${ramTotal}) — Best with smaller models (Phi-4-Mini 3.8B, Qwen3.5 4B) and CPU Whisper.`;
   }
 
   if (ram.total_gb) {
@@ -574,6 +588,42 @@ function renderPresets() {
     const statusEl = card.querySelector(".pull-status");
     btn.addEventListener("click", () => pullOllamaModel(p.ollama_tag, btn, statusEl));
     els.presetsGrid.appendChild(card);
+  });
+  renderInstalledModels();
+}
+
+function renderInstalledModels() {
+  if (!els.installedModelsBar) return;
+  els.installedModelsBar.innerHTML = "";
+  const info = state.backends.ollama || {};
+  const list = info.models_info || (info.models || []).map((name) => ({ name, size_gb: null }));
+  if (!info.running || list.length === 0) {
+    els.installedModelsBar.innerHTML = `<span class="hint mono">${info.running ? "No Ollama models downloaded yet." : "Start Ollama to view/manage downloaded models."}</span>`;
+    return;
+  }
+  list.forEach((m) => {
+    const pill = document.createElement("div");
+    pill.className = "installed-model-pill";
+    const sizeStr = m.size_gb != null ? `${m.size_gb} GB` : "";
+    pill.innerHTML = `<span>${escapeHtml(m.name)}${sizeStr ? ` · <strong>${sizeStr}</strong>` : ""}</span><button class="history-del" title="Delete model from disk">🗑</button>`;
+    pill.querySelector(".history-del").addEventListener("click", async () => {
+      if (!confirm(`Delete "${m.name}" from Ollama to free ${sizeStr || "disk"} space?`)) return;
+      await fetch("/api/ollama/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: m.name }),
+      });
+      await loadStatus(false);
+    });
+    els.installedModelsBar.appendChild(pill);
+  });
+}
+
+if (els.customModelPullBtn) {
+  els.customModelPullBtn.addEventListener("click", () => {
+    const tag = (els.customModelTagInput.value || "").trim();
+    if (!tag) return;
+    pullOllamaModel(tag, els.customModelPullBtn, els.customModelPullStatus);
   });
 }
 
@@ -953,17 +1003,207 @@ function escapeHtml(str) {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+function _renderKatexSafe(tex, displayMode) {
+  if (typeof window.katex !== "undefined") {
+    try {
+      return window.katex.renderToString(tex.trim(), { displayMode, throwOnError: false });
+    } catch (_) {}
+  }
+  return escapeHtml(displayMode ? `$$${tex}$$` : `$${tex}$`);
+}
+
 function formatSimpleMarkdown(text) {
-  // Render fenced code blocks cleanly while preserving safety
   const parts = text.split(/```(\w*)\n([\s\S]*?)```/g);
   let html = "";
   for (let i = 0; i < parts.length; i += 3) {
-    html += escapeHtml(parts[i]).replace(/`([^`]+)`/g, "<code>$1</code>");
+    let seg = parts[i] || "";
+    const mathTokens = [];
+    const stash = (rendered) => {
+      const idx = mathTokens.length;
+      mathTokens.push(rendered);
+      return `@@MATH_${idx}@@`;
+    };
+
+    // Block math: $$...$$ and \[...\]
+    seg = seg.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => stash(_renderKatexSafe(m, true)));
+    seg = seg.replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => stash(_renderKatexSafe(m, true)));
+    // Inline math: \(...\) and $...$
+    seg = seg.replace(/\\\((.+?)\\\)/g, (_, m) => stash(_renderKatexSafe(m, false)));
+    seg = seg.replace(/\$([^\n$]+?)\$/g, (_, m) => stash(_renderKatexSafe(m, false)));
+
+    seg = escapeHtml(seg)
+      .replace(/^###\s+(.+)$/gm, "<h3>$1</h3>")
+      .replace(/^##\s+(.+)$/gm, "<h2>$1</h2>")
+      .replace(/^#\s+(.+)$/gm, "<h1>$1</h1>")
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>");
+
+    seg = seg.replace(/@@MATH_(\d+)@@/g, (_, idx) => mathTokens[Number(idx)] || "");
+    html += seg;
+
     if (i + 2 < parts.length) {
-      html += `<pre><code>${escapeHtml(parts[i + 2])}</code></pre>`;
+      const codeEsc = escapeHtml(parts[i + 2]);
+      html += `<div class="code-block-wrap"><button type="button" class="copy-code-btn">COPY</button><pre><code>${codeEsc}</code></pre></div>`;
     }
   }
   return html;
+}
+
+els.chatMessages.addEventListener("click", (e) => {
+  const btn = e.target.closest(".copy-code-btn");
+  if (!btn) return;
+  const code = btn.parentElement.querySelector("code")?.textContent || "";
+  navigator.clipboard?.writeText(code).then(() => {
+    btn.textContent = "COPIED";
+    setTimeout(() => { btn.textContent = "COPY"; }, 1200);
+  });
+});
+
+// Attachments (PDF/DOCX/TXT + Vision Images)
+function renderAttachmentsBar() {
+  if (!els.attachmentsBar) return;
+  els.attachmentsBar.innerHTML = "";
+  const total = state.attachedDocs.length + state.attachedImages.length;
+  els.attachmentsBar.style.display = total > 0 ? "flex" : "none";
+
+  state.attachedDocs.forEach((doc, idx) => {
+    const chip = document.createElement("span");
+    chip.className = "attach-chip";
+    chip.innerHTML = `📄 ${escapeHtml(doc.filename)} (${Math.round(doc.chars / 1000)}k chars) <button type="button" class="history-del">✕</button>`;
+    chip.querySelector("button").addEventListener("click", () => {
+      state.attachedDocs.splice(idx, 1);
+      renderAttachmentsBar();
+    });
+    els.attachmentsBar.appendChild(chip);
+  });
+
+  state.attachedImages.forEach((img, idx) => {
+    const chip = document.createElement("span");
+    chip.className = "attach-chip";
+    chip.innerHTML = `<img src="${img.dataUrl}" alt="img" /> ${escapeHtml(img.filename)} <button type="button" class="history-del">✕</button>`;
+    chip.querySelector("button").addEventListener("click", () => {
+      state.attachedImages.splice(idx, 1);
+      renderAttachmentsBar();
+    });
+    els.attachmentsBar.appendChild(chip);
+  });
+}
+
+async function handleAttachFiles(fileList) {
+  for (const file of Array.from(fileList || [])) {
+    if (file.type.startsWith("image/")) {
+      const dataUrl = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.readAsDataURL(file);
+      });
+      const b64 = String(dataUrl).split(",")[1] || "";
+      state.attachedImages.push({ filename: file.name || "image.png", dataUrl, base64: b64 });
+      renderAttachmentsBar();
+    } else {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      try {
+        const res = await fetch("/api/doc/extract", { method: "POST", body: form });
+        const data = await res.json();
+        if (data.ok) {
+          state.attachedDocs.push({ filename: data.filename, text: data.text, chars: data.chars });
+          renderAttachmentsBar();
+        } else {
+          alert(`Could not read ${file.name}: ${data.error}`);
+        }
+      } catch (err) {
+        alert(`Upload failed: ${err.message}`);
+      }
+    }
+  }
+}
+
+if (els.chatAttachInput) {
+  els.chatAttachInput.addEventListener("change", (e) => {
+    handleAttachFiles(e.target.files);
+    e.target.value = "";
+  });
+}
+
+if (els.chatDropZone) {
+  els.chatDropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    els.chatDropZone.classList.add("drag-over");
+  });
+  els.chatDropZone.addEventListener("dragleave", () => {
+    els.chatDropZone.classList.remove("drag-over");
+  });
+  els.chatDropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    els.chatDropZone.classList.remove("drag-over");
+    if (e.dataTransfer?.files?.length) {
+      handleAttachFiles(e.dataTransfer.files);
+    }
+  });
+}
+
+els.chatInput.addEventListener("paste", (e) => {
+  const items = e.clipboardData?.items || [];
+  const imgs = [];
+  for (const it of items) {
+    if (it.type && it.type.startsWith("image/")) {
+      const f = it.getAsFile();
+      if (f) imgs.push(f);
+    }
+  }
+  if (imgs.length > 0) handleAttachFiles(imgs);
+});
+
+// Export / Import Backup (.json)
+if (els.exportBackupBtn) {
+  els.exportBackupBtn.addEventListener("click", () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      contextBio: els.contextRoomInput.value || "",
+      contextSpaces: state.contextSpaces || [],
+      history: state.history || [],
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sail_local_ai_backup.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    els.backupStatus.textContent = "Exported backup!";
+  });
+}
+
+if (els.importBackupInput) {
+  els.importBackupInput.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (typeof data.contextBio === "string") {
+        els.contextRoomInput.value = data.contextBio;
+        localStorage.setItem(CONTEXT_KEY, data.contextBio);
+      }
+      if (Array.isArray(data.contextSpaces)) {
+        state.contextSpaces = data.contextSpaces;
+        localStorage.setItem(CONTEXT_SPACES_KEY, JSON.stringify(state.contextSpaces));
+      }
+      if (Array.isArray(data.history)) {
+        state.history = data.history;
+        persistHistory();
+        renderHistoryList();
+      }
+      updateContextBadge();
+      renderContextSpaces();
+      els.backupStatus.textContent = "Backup imported!";
+    } catch (err) {
+      els.backupStatus.textContent = `Invalid backup JSON: ${err.message}`;
+    }
+    e.target.value = "";
+  });
 }
 
 async function sendMessage(text) {
@@ -973,8 +1213,15 @@ async function sendMessage(text) {
   els.sendBtn.style.display = "none";
   els.stopBtn.style.display = "inline-block";
 
-  appendMessage("user", text);
-  state.messages.push({ role: "user", content: text });
+  const attachedImages = state.attachedImages.map((i) => i.base64);
+  const displaySuffix = attachedImages.length ? `\n[Attached ${attachedImages.length} image(s)]` : "";
+  appendMessage("user", text + displaySuffix);
+
+  const userMsg = { role: "user", content: text };
+  if (attachedImages.length > 0) userMsg.images = attachedImages;
+  state.messages.push(userMsg);
+  state.attachedImages = [];
+  renderAttachmentsBar();
   saveCurrentChat();
 
   const assistantDiv = appendMessage("assistant", "");
@@ -1010,6 +1257,8 @@ async function sendMessage(text) {
         messages: state.messages,
         enabled_skills: getEnabledSkills(),
         context_room: getFullContextRoom(),
+        think: els.thinkToggle ? els.thinkToggle.checked : true,
+        attached_docs: state.attachedDocs.map((d) => ({ filename: d.filename, text: d.text })),
       }),
     });
 

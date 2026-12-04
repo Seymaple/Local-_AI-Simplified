@@ -968,3 +968,126 @@ main {
   max-height: 140px;
   overflow-y: auto;
 }
+
+/* v2 Attachments, Think Toggle, Code Copy & Installed Models */
+.attachments-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 36px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.attach-chip img {
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.think-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chat-area.drag-over {
+  outline: 2px dashed var(--signal);
+  outline-offset: -8px;
+}
+
+.code-block-wrap {
+  position: relative;
+  margin: 10px 0;
+}
+
+.copy-code-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 2px 7px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+}
+
+.copy-code-btn:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.installed-models-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.installed-model-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.msg h1, .msg h2, .msg h3 {
+  margin: 10px 0 4px;
+  font-weight: 700;
+}
+
+.msg h1 { font-size: 17px; }
+.msg h2 { font-size: 15.5px; }
+.msg h3 { font-size: 14.5px; }
+
+.msg ul {
+  padding-left: 20px;
+  margin: 6px 0;
+}
+
+.msg table {
+  border-collapse: collapse;
+  margin: 10px 0;
+  font-size: 12.5px;
+  width: 100%;
+}
+
+.msg th, .msg td {
+  border: 1px solid var(--border-strong);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.msg th {
+  background: var(--bg);
+  font-weight: 600;
+}

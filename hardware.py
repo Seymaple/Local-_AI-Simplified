@@ -71,6 +71,31 @@ def get_ram_stats() -> Dict[str, Any]:
         return {"error": str(exc)}
 
 
+_WIN_FALLBACK_GPU = None
+
+
+def _get_windows_fallback_gpu() -> str:
+    """Cached lookup of AMD/Intel GPU name on Windows when nvidia-smi is unavailable."""
+    global _WIN_FALLBACK_GPU
+    if _WIN_FALLBACK_GPU is not None:
+        return _WIN_FALLBACK_GPU
+    try:
+        out = subprocess.check_output(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "(Get-CimInstance Win32_VideoController | Select-Object -First 1 -ExpandProperty Name)",
+            ],
+            text=True,
+            timeout=3,
+        ).strip()
+        _WIN_FALLBACK_GPU = out or "Integrated / Non-NVIDIA GPU"
+    except Exception:
+        _WIN_FALLBACK_GPU = "Integrated / Non-NVIDIA GPU"
+    return _WIN_FALLBACK_GPU
+
+
 def get_gpu_stats() -> Dict[str, Any]:
     """Query NVIDIA GPU via nvidia-smi (Windows/Linux) or Unified Memory on Apple Silicon."""
     if sys.platform == "darwin":
@@ -124,9 +149,9 @@ def get_gpu_stats() -> Dict[str, Any]:
             "temp_c": int(parts[5]) if parts[5].isdigit() else None,
         }
     except FileNotFoundError:
-        return {"available": False, "error": "nvidia-smi not found"}
+        return {"available": False, "name": _get_windows_fallback_gpu(), "error": "nvidia-smi not found"}
     except Exception as exc:
-        return {"available": False, "error": str(exc)}
+        return {"available": False, "name": _get_windows_fallback_gpu(), "error": str(exc)}
 
 
 def get_system_snapshot() -> Dict[str, Any]:

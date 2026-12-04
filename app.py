@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from config import DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_COMPAT_URL, get_presets_dict
+from doc_utils import extract_text_from_upload, select_relevant_chunks
 from hardware import get_system_snapshot
 from llm_client import check_ollama_status, check_openai_compat_status, stream_chat
 from skills import INSTALLED_DIR, execute_tool, list_skills
@@ -37,6 +38,8 @@ class ChatRequest(BaseModel):
     enabled_skills: List[str] = ["telemetry", "sandbox", "coding", "blender_3d", "notes_export"]
     temperature: float = 0.6
     context_room: Optional[str] = None
+    think: bool = True
+    attached_docs: List[Dict[str, str]] = []
 
 
 class SkillTestRequest(BaseModel):
@@ -290,6 +293,36 @@ async def api_export(req: ExportRequest):
     )
 
 
+@app.post("/api/ollama/delete")
+async def api_ollama_delete(req: UnloadModelRequest):
+    """Delete an installed Ollama model to free disk space."""
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.request(
+                "DELETE",
+                f"{DEFAULT_OLLAMA_URL}/api/delete",
+                json={"name": req.model},
+            )
+            if resp.status_code >= 400:
+                return {"ok": False, "error": resp.text}
+        return {"ok": True, "deleted": req.model}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/doc/extract")
+async def api_doc_extract(file: UploadFile = File(...)):
+    """Extract plain text from uploaded .pdf, .docx, .txt, .md, .csv files."""
+    data = await file.read()
+    try:
+        text = await asyncio.to_thread(extract_text_from_upload, file.filename or "document.txt", data)
+        return {"ok": True, "filename": file.filename, "text": text, "chars": len(text)}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 @app.post("/api/skill/test")
 async def api_skill_test(req: SkillTestRequest):
     result = execute_tool(req.tool_name, req.arguments)
@@ -314,6 +347,24 @@ async def api_chat(req: ChatRequest):
     )
     if req.context_room and req.context_room.strip():
         system_prompt += f"\n\n[Shared Context Room — User Background & Notes]\n{req.context_room.strip()}"
+
+    if req.attached_docs:
+        last_user = ""
+        for m in reversed(req.messages):
+            if m.get("role") == "user":
+                last_user = m.get("content", "")
+                break
+        per_doc_budget = max(2500, 7500 // len(req.attached_docs))
+        doc_sections = []
+        for d in req.attached_docs:
+            fname = d.get("filename", "Document")
+            txt = d.get("text", "")
+            if txt.strip():
+                excerpt = select_relevant_chunks(txt, last_user, max_chars=per_doc_budget)
+                doc_sections.append(f"### File: {fname}\n{excerpt}")
+        if doc_sections:
+            system_prompt += "\n\n[Attached Local Documents — Relevant Excerpts]\n" + "\n\n".join(doc_sections)
+
     messages = [{"role": "system", "content": system_prompt}] + req.messages
 
     async def event_generator():
@@ -325,6 +376,7 @@ async def api_chat(req: ChatRequest):
                 enabled_skills=req.enabled_skills,
                 base_url=req.base_url,
                 temperature=req.temperature,
+                think=req.think,
             ):
                 yield f"data: {json.dumps(ev)}\n\n"
         except Exception as exc:

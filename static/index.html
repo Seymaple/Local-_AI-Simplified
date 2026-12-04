@@ -7,6 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -112,43 +114,59 @@
         </div>
 
         <div class="sidebar-section">
-          <h3>04 / QUICK TRIGGERS</h3>
+          <h3>04 / STARTER WORKFLOWS</h3>
           <div class="quick-prompts">
-            <button class="prompt-chip" data-prompt="Check my live GPU VRAM status and summarize what models fit on this laptop.">
+            <button class="prompt-chip" data-prompt="Polish the tone of this email to be clear, friendly, and concise:\n\n[Paste email draft here]">
+              → POLISH / REWRITE EMAIL
+            </button>
+            <button class="prompt-chip" data-prompt="Explain this concept simply for a beginner, with one real-world analogy:\n\n[Topic]">
+              → EXPLAIN CONCEPT SIMPLY
+            </button>
+            <button class="prompt-chip" data-prompt="Create 5 multiple-choice review questions (with answers) based on the attached document or notes below:\n\n[Notes or attach PDF/DOCX]">
+              → GENERATE STUDY / QUIZ QUESTIONS
+            </button>
+            <button class="prompt-chip" data-prompt="Turn these rough notes into a clean structured outline with headings and bullet points:\n\n[Paste notes]">
+              → OUTLINE FROM ROUGH NOTES
+            </button>
+            <button class="prompt-chip" data-prompt="Explain what this code does, spot any bugs, and suggest a cleaner version:\n\n[Paste code]">
+              → DEBUG / EXPLAIN CODE
+            </button>
+            <button class="prompt-chip" data-prompt="Check my live GPU VRAM status and summarize what models fit on this machine.">
               → CHECK LIVE GPU &amp; VRAM
-            </button>
-            <button class="prompt-chip" data-prompt="Write and run a Python snippet that benchmarks calculating Fibonacci(30) and prints the runtime.">
-              → RUN PYTHON BENCHMARK
-            </button>
-            <button class="prompt-chip" data-prompt="Check if Blender MCP is running, and save a Blender bpy script called torus_knot.py that creates a glowing procedural torus knot.">
-              → BLENDER 3D &amp; MCP CHECK
-            </button>
-            <button class="prompt-chip" data-prompt="List the files in ./playground/ and write a clean README.md there summarizing our SAIL AI test.">
-              → INSPECT PLAYGROUND FILES
             </button>
           </div>
         </div>
       </aside>
 
-      <div class="chat-area">
+      <div class="chat-area" id="chatDropZone">
         <div id="chatMessages" class="chat-messages">
           <div class="welcome-card">
             <div class="welcome-kicker">SYSTEM // READY</div>
             <h2>SAIL LOCAL AI LAB — SHARE AI INTEGRATION AND LEARNING</h2>
             <p>
-              Local inference workbench with hardware-aware model recommendations, offline <strong>Whisper AI</strong> transcription &amp; document export, and live tool-calling skills for coding, Python execution, GPU telemetry, and extensible MCP / app integrations.
+              Local inference workbench with hardware-aware model recommendations, offline <strong>Whisper AI</strong> transcription &amp; document export, drag-and-drop PDF/DOCX/Image chat, and live tool-calling skills for coding, Python execution, GPU telemetry, and extensible MCP / app integrations.
             </p>
             <p class="hint" id="welcomeHint">Checking for Ollama / LM Studio...</p>
           </div>
         </div>
 
+        <div id="attachmentsBar" class="attachments-bar" style="display: none;"></div>
+
         <form id="chatForm" class="chat-input-bar">
+          <label class="btn-secondary file-upload-btn" title="Attach PDF, DOCX, TXT, MD, CSV or Image (PNG/JPG) — or drag &amp; drop / paste">
+            📎 ATTACH
+            <input type="file" id="chatAttachInput" accept=".pdf,.docx,.txt,.md,.csv,.py,.json,image/*" multiple hidden />
+          </label>
           <button type="button" id="chatMicBtn" class="btn-secondary" title="Record voice prompt via local Whisper">🎙 MIC</button>
           <textarea
             id="chatInput"
             rows="2"
-            placeholder="Enter prompt, coding task, or skill command... (Enter to send · Shift+Enter for newline)"
+            placeholder="Enter prompt, drop PDF/DOCX/Image, or paste screenshot... (Enter to send · Shift+Enter for newline)"
           ></textarea>
+          <label class="think-toggle" title="Toggle deep reasoning (<think>) on/off for Qwen3 &amp; DeepSeek-R1">
+            <input type="checkbox" id="thinkToggle" checked />
+            <span>💭 THINK</span>
+          </label>
           <button type="submit" id="sendBtn" class="btn-primary">EXECUTE →</button>
           <button type="button" id="stopBtn" class="btn-stop" style="display: none;">■ STOP</button>
         </form>
@@ -184,7 +202,17 @@
           <p class="hint">Auto-checked against your detected GPU VRAM and System RAM. Green fits comfortably, amber is borderline/tight, and red exceeds your GPU VRAM.</p>
         </div>
 
-        <h3 class="section-heading">01 / MODEL TIERS (6 GB · 8 GB · 12 GB VRAM &amp; CPU)</h3>
+        <h3 class="section-heading">00 / INSTALLED MODELS &amp; CUSTOM DOWNLOAD</h3>
+        <div class="welcome-card" style="max-width: 100%;">
+          <div class="section-row" style="flex-wrap: wrap;">
+            <input id="customModelTagInput" class="title-input" style="flex: 1; min-width: 220px;" type="text" placeholder="Pull any Ollama model tag (e.g. llama3.2:1b, qwen3:30b-a3b)..." />
+            <button id="customModelPullBtn" class="btn-primary">↓ PULL CUSTOM TAG</button>
+            <span id="customModelPullStatus" class="hint mono"></span>
+          </div>
+          <div id="installedModelsBar" class="installed-models-bar"></div>
+        </div>
+
+        <h3 class="section-heading">01 / MODEL TIERS (6 GB · 8 GB · 12 GB · 24–32 GB VRAM &amp; CPU)</h3>
         <div id="presetsGrid" class="presets-grid"></div>
 
         <div class="guide-cards">
@@ -300,8 +328,14 @@ ollama pull phi4-mini</code></pre>
         <button id="closeContextRoomBtn" class="modal-close" title="Close and return to chat">✕</button>
       </div>
       <p class="hint">All context spaces below are automatically appended to your primary Context Room bio at the start of every chat.</p>
-      <div class="modal-toolbar">
+      <div class="modal-toolbar" style="gap: 8px; flex-wrap: wrap;">
         <button id="openAddContextBtn" class="btn-primary">+ ADD CONTEXT BOX</button>
+        <button id="exportBackupBtn" class="btn-secondary">↓ EXPORT BACKUP (.JSON)</button>
+        <label class="btn-secondary file-upload-btn">
+          ↑ IMPORT BACKUP
+          <input type="file" id="importBackupInput" accept=".json" hidden />
+        </label>
+        <span id="backupStatus" class="hint mono"></span>
       </div>
       <div id="contextSpacesList" class="context-spaces-list"></div>
     </div>
