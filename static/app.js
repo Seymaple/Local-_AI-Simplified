@@ -407,8 +407,9 @@ function updateDownloadBanner() {
   const preset = state.presets.find((p) => p.ollama_tag === tag);
   const fit = preset ? getModelFitStatus(preset) : null;
   els.bannerModelTitle.textContent = `${preset ? preset.name : tag} is not downloaded yet`;
+  const warnSuffix = preset && preset.warning ? ` · ${preset.warning}` : "";
   els.bannerModelMeta.textContent = preset
-    ? `${preset.quantization} · ${preset.expected_tok_s} · ${fit.label}`
+    ? `${preset.quantization} · ${preset.expected_tok_s} · ${fit.label}${warnSuffix}`
     : `Stored in Ollama's local model folder for SAIL-Local-AI`;
   els.bannerPullBar.style.width = "0%";
   els.bannerPullStatus.textContent = "Click to download via Ollama";
@@ -567,6 +568,9 @@ function renderPresets() {
 
   sorted.forEach(({ preset: p, fit }) => {
     const isInstalled = isTagInstalled(p.ollama_tag);
+    const warnHtml = p.warning
+      ? `<div class="hint" style="color: var(--warn); border-left: 3px solid var(--warn); padding: 4px 8px; background: var(--bg); font-size: 11px;">${escapeHtml(p.warning)}</div>`
+      : "";
     const card = document.createElement("div");
     card.className = "preset-card";
     card.innerHTML = `
@@ -578,6 +582,7 @@ function renderPresets() {
       <div class="hint"><strong>Params:</strong> ${p.params} · <strong>Size:</strong> ${p.quantization}</div>
       <div class="hint"><strong>Speed:</strong> ${p.expected_tok_s}</div>
       <p class="hint">${p.strengths}</p>
+      ${warnHtml}
       <div class="section-row">
         <code>ollama pull ${p.ollama_tag}</code>
         <button class="btn-mini pull-model-btn" data-tag="${p.ollama_tag}">${isInstalled ? "↻ RE-PULL" : "↓ PULL"}</button>

@@ -17,6 +17,7 @@ class ModelPreset:
     strengths: str
     quality_score: int
     supports_tools: bool = True
+    warning: str = ""
 
 
 MODEL_PRESETS: List[ModelPreset] = [
@@ -245,6 +246,20 @@ MODEL_PRESETS: List[ModelPreset] = [
         strengths="Native vision + long context in a tiny file; great for older 8 GB RAM laptops or 4–6 GB GPUs.",
         quality_score=58,
         supports_tools=True,
+    ),
+    ModelPreset(
+        id="qwen3-4b-thinking-heretic",
+        name="Qwen3 4B Thinking (Heretic / Abliterated)",
+        ollama_tag="hf.co/mradermacher/Qwen3-4B-Thinking-2507-heretic-GGUF:Q4_K_M",
+        tier="CPU / 8 GB RAM · 4–6 GB VRAM",
+        params="4B",
+        quantization="Q4_K_M GGUF (~2.6 GB)",
+        vram_estimate_gb=2.8,
+        expected_tok_s="45–65+ tok/s (GPU)",
+        strengths="Abliterated Qwen3-4B-Thinking-2507 (GGUF conversion of heretic-org/Qwen3-4B-Thinking-2507-heretic). Pure .gguf tensor format (no executable pickle/Python files).",
+        quality_score=56,
+        supports_tools=True,
+        warning="⚠ ABLITERATED MODEL: Safety/refusal guardrails were mathematically removed via Heretic. Can produce unfiltered or sensitive outputs—use responsibly for local testing/research only.",
     ),
     ModelPreset(
         id="gemma3:4b",
