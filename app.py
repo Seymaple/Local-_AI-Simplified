@@ -14,9 +14,10 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from config import DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_COMPAT_URL, get_presets_dict
+from config import DEFAULT_COMFYUI_URL, DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_COMPAT_URL, get_image_presets_dict, get_presets_dict
 from doc_utils import extract_text_from_upload, select_relevant_chunks
 from hardware import get_system_snapshot
+from image_service import IMAGES_DIR, check_comfyui_status, generate_image, is_diffusers_available, list_generated_images
 from llm_client import check_ollama_status, check_openai_compat_status, stream_chat
 from skills import INSTALLED_DIR, execute_tool, list_skills
 from skills.notes_export import create_docx_bytes
@@ -321,6 +322,69 @@ async def api_doc_extract(file: UploadFile = File(...)):
         return {"ok": True, "filename": file.filename, "text": text, "chars": len(text)}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+
+
+class ImageGenerateRequest(BaseModel):
+    model_id: str = "ideogram-4.6-dev-comfy"
+    backend: str = "comfyui"  # "comfyui" | "diffusers"
+    prompt: str
+    negative_prompt: str = ""
+    width: int = 1024
+    height: int = 1024
+    steps: int = 28
+    cfg: float = 3.5
+    seed: int = -1
+    unload_ollama: bool = True
+    active_ollama_model: Optional[str] = None
+    comfyui_url: str = DEFAULT_COMFYUI_URL
+
+
+@app.get("/api/image/status")
+async def api_image_status(comfyui_url: str = DEFAULT_COMFYUI_URL):
+    comfy = await check_comfyui_status(comfyui_url)
+    return {
+        "comfyui": comfy,
+        "diffusers_available": is_diffusers_available(),
+        "presets": get_image_presets_dict(),
+        "gallery": list_generated_images(),
+    }
+
+
+@app.post("/api/image/generate")
+async def api_image_generate(req: ImageGenerateRequest):
+    if req.unload_ollama and req.active_ollama_model:
+        try:
+            import httpx
+
+            async with httpx.AsyncClient(timeout=3.0) as client:
+                await client.post(
+                    f"{DEFAULT_OLLAMA_URL}/api/generate",
+                    json={"model": req.active_ollama_model, "keep_alive": 0},
+                )
+        except Exception:
+            pass
+
+    return await generate_image(
+        model_id=req.model_id,
+        backend=req.backend,
+        prompt=req.prompt,
+        negative_prompt=req.negative_prompt,
+        width=req.width,
+        height=req.height,
+        steps=req.steps,
+        cfg=req.cfg,
+        seed=req.seed,
+        comfyui_url=req.comfyui_url,
+    )
+
+
+@app.get("/api/image/file/{filename}")
+async def api_image_file(filename: str):
+    safe = Path(filename).name
+    target = (IMAGES_DIR / safe).resolve()
+    if target.parent != IMAGES_DIR or not target.exists():
+        return Response(status_code=404)
+    return FileResponse(str(target), media_type="image/png")
 
 
 @app.post("/api/skill/test")

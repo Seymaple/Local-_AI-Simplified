@@ -102,6 +102,24 @@ const els = {
   exportTransMdBtn: document.getElementById("exportTransMdBtn"),
   exportTransTxtBtn: document.getElementById("exportTransTxtBtn"),
   sendNotesToContextBtn: document.getElementById("sendNotesToContextBtn"),
+  imgBackendStatus: document.getElementById("imgBackendStatus"),
+  imgRefreshBtn: document.getElementById("imgRefreshBtn"),
+  imgEnhancePromptBtn: document.getElementById("imgEnhancePromptBtn"),
+  imgModelSelect: document.getElementById("imgModelSelect"),
+  imgBackendSelect: document.getElementById("imgBackendSelect"),
+  imgPromptInput: document.getElementById("imgPromptInput"),
+  imgNegativeInput: document.getElementById("imgNegativeInput"),
+  imgSizeSelect: document.getElementById("imgSizeSelect"),
+  imgStepsInput: document.getElementById("imgStepsInput"),
+  imgCfgInput: document.getElementById("imgCfgInput"),
+  imgSeedInput: document.getElementById("imgSeedInput"),
+  imgUnloadOllamaCheck: document.getElementById("imgUnloadOllamaCheck"),
+  imgGenerateBtn: document.getElementById("imgGenerateBtn"),
+  imgGenStatus: document.getElementById("imgGenStatus"),
+  imgDownloadLink: document.getElementById("imgDownloadLink"),
+  imgPreviewStage: document.getElementById("imgPreviewStage"),
+  imgGalleryStrip: document.getElementById("imgGalleryStrip"),
+  imgPresetsGrid: document.getElementById("imgPresetsGrid"),
 };
 
 // Tabs
@@ -1684,5 +1702,228 @@ els.sendNotesToContextBtn.addEventListener("click", () => {
   els.whisperStatus.textContent = `Added "${title}" to Context Room!`;
 });
 
+// 05 IMAGE STUDIO
+let imagePresetsCache = [];
+
+function getImageModelFit(preset) {
+  const gpu = (state.hardware && state.hardware.gpu) || {};
+  const vramGb = gpu.available ? gpu.vram_total_mb / 1024 : 0;
+  const need = preset.vram_estimate_gb || 6.0;
+
+  if (vramGb >= need + 1.0) {
+    return { label: "✓ RECOMMENDED", cls: "fit-ok", note: `Fits comfortably in ${vramGb.toFixed(1)} GB VRAM.` };
+  }
+  if (vramGb >= need - 0.8 && vramGb > 0) {
+    return { label: "⚠ BORDERLINE (TIGHT VRAM)", cls: "fit-warn", note: `Tight on ${vramGb.toFixed(1)} GB VRAM; unload Ollama first.` };
+  }
+  return {
+    label: `✕ NEEDS ${need}+ GB VRAM`,
+    cls: "fit-no",
+    note: `Requires ~${need}+ GB VRAM (your detected GPU has ${vramGb ? vramGb.toFixed(1) + " GB" : "no dedicated VRAM"}).`,
+  };
+}
+
+function showImageInStage(url, filename) {
+  els.imgPreviewStage.innerHTML = `<img src="${url}" alt="${escapeHtml(filename || "Generated image")}" />`;
+  els.imgDownloadLink.href = url;
+  els.imgDownloadLink.download = filename || "sail_image.png";
+  els.imgDownloadLink.style.display = "inline-block";
+}
+
+function renderImageGallery(gallery) {
+  if (!els.imgGalleryStrip) return;
+  els.imgGalleryStrip.innerHTML = "";
+  if (!gallery || gallery.length === 0) {
+    els.imgGalleryStrip.innerHTML = `<span class="hint mono">No generated images yet.</span>`;
+    return;
+  }
+  gallery.forEach((g) => {
+    const img = document.createElement("img");
+    img.src = g.url;
+    img.title = `${g.filename} (${g.size_kb} KB)`;
+    img.addEventListener("click", () => showImageInStage(g.url, g.filename));
+    els.imgGalleryStrip.appendChild(img);
+  });
+}
+
+function renderImagePresets(presets) {
+  if (!els.imgPresetsGrid || !els.imgModelSelect) return;
+  const prevSel = els.imgModelSelect.value;
+  els.imgModelSelect.innerHTML = "";
+  els.imgPresetsGrid.innerHTML = "";
+
+  presets.forEach((p, idx) => {
+    const fit = getImageModelFit(p);
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = `${p.name}${idx === 0 ? " (Default)" : ""} — ${fit.label}`;
+    els.imgModelSelect.appendChild(opt);
+
+    const card = document.createElement("div");
+    card.className = "preset-card";
+    const licenseHtml = p.license_note
+      ? `<div class="hint" style="color: var(--warn); font-size: 11px;">⚠ ${escapeHtml(p.license_note)}</div>`
+      : "";
+    card.innerHTML = `
+      <div class="section-row">
+        <h4>${escapeHtml(p.name)}${idx === 0 ? ' <span class="skill-badge">DEFAULT</span>' : ""}</h4>
+        <span class="fit-badge ${fit.cls}" title="${fit.note}">${fit.label}</span>
+      </div>
+      <div class="hint mono">${escapeHtml(p.tier)} · ${escapeHtml(p.size_estimate)}</div>
+      <p class="hint">${escapeHtml(p.strengths)}</p>
+      <div class="hint" style="font-size: 11.5px;"><strong>Setup:</strong> ${escapeHtml(p.setup_note)}</div>
+      ${licenseHtml}
+      <div class="section-row" style="margin-top: 4px;">
+        <a href="${p.hf_url}" target="_blank" rel="noopener noreferrer" class="hint mono">Hugging Face ↗</a>
+        <button class="btn-mini select-img-model-btn">SELECT MODEL</button>
+      </div>
+    `;
+    card.querySelector(".select-img-model-btn").addEventListener("click", () => {
+      els.imgModelSelect.value = p.id;
+      applySelectedImagePreset();
+      els.imgPromptInput.focus();
+    });
+    els.imgPresetsGrid.appendChild(card);
+  });
+
+  if (prevSel && presets.some((p) => p.id === prevSel)) {
+    els.imgModelSelect.value = prevSel;
+  } else if (presets.length > 0) {
+    els.imgModelSelect.value = presets[0].id;
+  }
+  applySelectedImagePreset();
+}
+
+function applySelectedImagePreset() {
+  const p = imagePresetsCache.find((x) => x.id === els.imgModelSelect.value);
+  if (!p) return;
+  els.imgStepsInput.value = p.default_steps;
+  els.imgCfgInput.value = p.default_cfg;
+  if (p.backend === "comfyui") {
+    els.imgBackendSelect.value = "comfyui";
+  }
+}
+
+async function loadImageStudio() {
+  if (!els.imgBackendStatus) return;
+  try {
+    const res = await fetch("/api/image/status");
+    const data = await res.json();
+    imagePresetsCache = data.presets || [];
+    const comfyUp = data.comfyui && data.comfyui.running;
+    const diffUp = data.diffusers_available;
+    els.imgBackendStatus.textContent = `ComfyUI: ${comfyUp ? "● Online" : "○ Offline (8188)"} · Diffusers: ${diffUp ? "● Ready" : "○ Not installed"}`;
+    renderImagePresets(imagePresetsCache);
+    renderImageGallery(data.gallery || []);
+  } catch (err) {
+    els.imgBackendStatus.textContent = `Image status error: ${err.message}`;
+  }
+}
+
+if (els.imgModelSelect) {
+  els.imgModelSelect.addEventListener("change", applySelectedImagePreset);
+}
+if (els.imgRefreshBtn) {
+  els.imgRefreshBtn.addEventListener("click", loadImageStudio);
+}
+
+if (els.imgEnhancePromptBtn) {
+  els.imgEnhancePromptBtn.addEventListener("click", async () => {
+    const seedPrompt = els.imgPromptInput.value.trim();
+    if (!seedPrompt) {
+      els.imgGenStatus.textContent = "Type a short idea first, then click ✨ ENHANCE PROMPT.";
+      return;
+    }
+    els.imgEnhancePromptBtn.disabled = true;
+    els.imgGenStatus.textContent = `Enhancing prompt with ${els.modelSelect.value}...`;
+    try {
+      const resp = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          backend: els.backendSelect.value,
+          model: els.modelSelect.value,
+          think: false,
+          enabled_skills: [],
+          messages: [
+            {
+              role: "user",
+              content: `Rewrite this short idea into a single vivid, detailed image-generation prompt (lighting, composition, style, crisp details). Return ONLY the prompt text, no quotes or extra commentary:\n\n${seedPrompt}`,
+            },
+          ],
+        }),
+      });
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let out = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n\n");
+        buf = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const ev = JSON.parse(line.slice(6));
+          if (ev.type === "token") {
+            out += ev.content;
+            els.imgPromptInput.value = out.trim();
+          }
+        }
+      }
+      els.imgGenStatus.textContent = "Prompt enhanced!";
+    } catch (err) {
+      els.imgGenStatus.textContent = `Enhance failed: ${err.message}`;
+    } finally {
+      els.imgEnhancePromptBtn.disabled = false;
+    }
+  });
+}
+
+if (els.imgGenerateBtn) {
+  els.imgGenerateBtn.addEventListener("click", async () => {
+    const prompt = els.imgPromptInput.value.trim();
+    if (!prompt) {
+      els.imgGenStatus.textContent = "Enter an image prompt first.";
+      return;
+    }
+    const [w, h] = (els.imgSizeSelect.value || "1024x1024").split("x").map(Number);
+    els.imgGenerateBtn.disabled = true;
+    els.imgGenStatus.textContent = "Generating image locally...";
+    try {
+      const res = await fetch("/api/image/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model_id: els.imgModelSelect.value,
+          backend: els.imgBackendSelect.value,
+          prompt,
+          negative_prompt: els.imgNegativeInput.value.trim(),
+          width: w,
+          height: h,
+          steps: Number(els.imgStepsInput.value) || 28,
+          cfg: Number(els.imgCfgInput.value) || 3.5,
+          seed: Number(els.imgSeedInput.value),
+          unload_ollama: els.imgUnloadOllamaCheck.checked,
+          active_ollama_model: els.modelSelect.value || null,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        els.imgGenStatus.textContent = data.error || "Image generation failed.";
+        return;
+      }
+      showImageInStage(data.url, data.filename);
+      els.imgGenStatus.textContent = `Done in ${data.elapsed_s}s · Seed ${data.seed} (${data.backend})`;
+      loadImageStudio();
+    } catch (err) {
+      els.imgGenStatus.textContent = `Generation error: ${err.message}`;
+    } finally {
+      els.imgGenerateBtn.disabled = false;
+    }
+  });
+}
+
 initContextAndHistory();
-loadStatus();
+loadStatus().then(() => loadImageStudio());

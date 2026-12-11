@@ -74,6 +74,7 @@
     <button class="tab" data-tab="benchmark"><span class="tab-idx">02</span> HARDWARE BENCHMARK</button>
     <button class="tab" data-tab="guide"><span class="tab-idx">03</span> CAPABILITY MATRIX</button>
     <button class="tab" data-tab="whisper"><span class="tab-idx">04</span> WHISPER &amp; NOTES</button>
+    <button class="tab" data-tab="image"><span class="tab-idx">05</span> IMAGE STUDIO</button>
     <span id="backendStatusBadge" class="status-pill">CHECKING BACKENDS...</span>
   </nav>
 
@@ -313,6 +314,113 @@ ollama pull phi4-mini</code></pre>
             </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: IMAGE STUDIO -->
+    <section id="tab-image" class="tab-panel">
+      <div class="panel-container">
+        <div class="panel-header">
+          <div>
+            <div class="welcome-kicker">GENERATIVE // LOCAL DIFFUSION &amp; COMFYUI</div>
+            <h2>LOCAL IMAGE STUDIO</h2>
+            <p class="hint">Hardware-aware local image generation featuring <strong>Ideogram 4.6 Dev (ComfyUI)</strong> plus lightweight 6–8 GB VRAM models. Auto-unloads Ollama VRAM before generating.</p>
+          </div>
+          <div class="whisper-controls">
+            <span id="imgBackendStatus" class="status-pill">Checking ComfyUI / Diffusers...</span>
+            <button id="imgRefreshBtn" class="btn-secondary">↻ CHECK ENGINES</button>
+          </div>
+        </div>
+
+        <div class="image-studio-grid">
+          <div class="whisper-box">
+            <div class="section-row">
+              <h3>01 / PROMPT &amp; CONTROLS</h3>
+              <button id="imgEnhancePromptBtn" class="btn-mini" title="Expand your prompt using the active local Ollama model">✨ ENHANCE PROMPT</button>
+            </div>
+
+            <div class="img-controls-row">
+              <div class="control-group" style="flex: 2;">
+                <label for="imgModelSelect">IMAGE MODEL (DEFAULT: IDEOGRAM 4.6 DEV)</label>
+                <select id="imgModelSelect"></select>
+              </div>
+              <div class="control-group" style="flex: 1;">
+                <label for="imgBackendSelect">ENGINE</label>
+                <select id="imgBackendSelect">
+                  <option value="comfyui" selected>ComfyUI (127.0.0.1:8188)</option>
+                  <option value="diffusers">Local Diffusers (Python)</option>
+                </select>
+              </div>
+            </div>
+
+            <textarea
+              id="imgPromptInput"
+              class="whisper-textarea"
+              rows="5"
+              placeholder="Describe the image you want to generate (e.g. Clean architectural studio poster reading 'SAIL AI LAB', minimalist typography, soft daylight)..."
+            ></textarea>
+
+            <input
+              id="imgNegativeInput"
+              class="title-input"
+              type="text"
+              placeholder="Negative prompt (optional, e.g. blurry, watermark, low quality)"
+            />
+
+            <div class="img-params-grid">
+              <div class="control-group">
+                <label for="imgSizeSelect">RESOLUTION</label>
+                <select id="imgSizeSelect">
+                  <option value="1024x1024" selected>1024 × 1024 (1:1)</option>
+                  <option value="1024x768">1024 × 768 (4:3)</option>
+                  <option value="768x1024">768 × 1024 (3:4)</option>
+                  <option value="512x512">512 × 512 (Fast / 6 GB)</option>
+                </select>
+              </div>
+              <div class="control-group">
+                <label for="imgStepsInput">STEPS</label>
+                <input id="imgStepsInput" class="title-input" type="number" min="1" max="60" value="28" />
+              </div>
+              <div class="control-group">
+                <label for="imgCfgInput">CFG</label>
+                <input id="imgCfgInput" class="title-input" type="number" step="0.5" min="0" max="15" value="3.5" />
+              </div>
+              <div class="control-group">
+                <label for="imgSeedInput">SEED (-1 = RANDOM)</label>
+                <input id="imgSeedInput" class="title-input" type="number" value="-1" />
+              </div>
+            </div>
+
+            <div class="section-row" style="margin-top: 4px;">
+              <label class="skill-title">
+                <input type="checkbox" id="imgUnloadOllamaCheck" checked />
+                ⏏ Auto-unload Ollama VRAM before generating
+              </label>
+              <button id="imgGenerateBtn" class="btn-primary">GENERATE IMAGE →</button>
+            </div>
+            <div id="imgGenStatus" class="hint mono"></div>
+          </div>
+
+          <div class="whisper-box">
+            <div class="section-row">
+              <h3>02 / OUTPUT PREVIEW</h3>
+              <a id="imgDownloadLink" class="btn-mini" style="display: none; text-decoration: none;" download>↓ DOWNLOAD .PNG</a>
+            </div>
+            <div id="imgPreviewStage" class="img-preview-stage">
+              <div class="hint mono" style="text-align: center; padding: 24px;">
+                GENERATED IMAGE PREVIEW<br />
+                Select a model and click <strong>GENERATE IMAGE →</strong>
+              </div>
+            </div>
+            <div class="section-row">
+              <h3>RECENT GALLERY (./playground/images/)</h3>
+            </div>
+            <div id="imgGalleryStrip" class="img-gallery-strip"></div>
+          </div>
+        </div>
+
+        <h3 class="section-heading">03 / IMAGE MODEL CATALOG (AUTO-CHECKED FOR YOUR GPU)</h3>
+        <div id="imgPresetsGrid" class="presets-grid"></div>
       </div>
     </section>
   </main>

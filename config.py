@@ -322,3 +322,100 @@ def get_presets_dict():
 
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 DEFAULT_OPENAI_COMPAT_URL = "http://127.0.0.1:1234/v1"  # LM Studio / llama-server default
+DEFAULT_COMFYUI_URL = "http://127.0.0.1:8188"
+
+
+@dataclass(frozen=True)
+class ImageModelPreset:
+    id: str
+    name: str
+    hf_repo: str
+    hf_url: str
+    backend: str  # "comfyui" | "diffusers" | "both"
+    tier: str
+    size_estimate: str
+    vram_estimate_gb: float
+    default_steps: int
+    default_cfg: float
+    strengths: str
+    setup_note: str = ""
+    license_note: str = ""
+
+
+IMAGE_MODEL_PRESETS: List[ImageModelPreset] = [
+    ImageModelPreset(
+        id="ideogram-4.6-dev-comfy",
+        name="Ideogram 4.6 Dev (ComfyUI)",
+        hf_repo="ideogram-ai/Ideogram-4.6-dev-Comfy",
+        hf_url="https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy",
+        backend="comfyui",
+        tier="12–24+ GB VRAM (ComfyUI)",
+        size_estimate="int8: ~17.6 GB (8.93 + 8.71 GB) · bf16: ~33.6 GB",
+        vram_estimate_gb=12.0,
+        default_steps=28,
+        default_cfg=3.5,
+        strengths="Top-tier typography, poster/graphic layout, photorealism, and image editing using Qwen3-VL 8B text encoder + Flux2 VAE.",
+        setup_note="Place diffusion_models/ideogram_4.6_int8_convrot.safetensors, text_encoders/qwen3vl_8b_int8_convrot.safetensors, and vae/flux2-vae.safetensors in ComfyUI/models/.",
+        license_note="Non-Commercial License (LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL)",
+    ),
+    ImageModelPreset(
+        id="sdxl-turbo",
+        name="SDXL Turbo (Fast 1–4 Steps)",
+        hf_repo="stabilityai/sdxl-turbo",
+        hf_url="https://huggingface.co/stabilityai/sdxl-turbo",
+        backend="both",
+        tier="6+ GB VRAM",
+        size_estimate="~5.0 GB (fp16)",
+        vram_estimate_gb=5.2,
+        default_steps=4,
+        default_cfg=1.0,
+        strengths="Ultra-fast 1–4 step generation (~2–4s/image on RTX 3060 6 GB once Ollama is unloaded).",
+        setup_note="Works in ComfyUI or directly via Python diffusers (pip install diffusers torch accelerate).",
+    ),
+    ImageModelPreset(
+        id="sd-1.5",
+        name="Stable Diffusion 1.5",
+        hf_repo="stable-diffusion-v1-5/stable-diffusion-v1-5",
+        hf_url="https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5",
+        backend="both",
+        tier="4–6 GB VRAM",
+        size_estimate="~2.1–4.0 GB",
+        vram_estimate_gb=3.5,
+        default_steps=25,
+        default_cfg=7.0,
+        strengths="Lightest classic model with huge LoRA/ControlNet ecosystem; fits easily on 4–6 GB laptops.",
+        setup_note="Works in ComfyUI or Python diffusers.",
+    ),
+    ImageModelPreset(
+        id="flux-schnell",
+        name="FLUX.1 Schnell (4-Step)",
+        hf_repo="black-forest-labs/FLUX.1-schnell",
+        hf_url="https://huggingface.co/black-forest-labs/FLUX.1-schnell",
+        backend="comfyui",
+        tier="8–12+ GB VRAM (GGUF/NF4)",
+        size_estimate="~6.8 GB (Q4/NF4) · ~23 GB (bf16)",
+        vram_estimate_gb=8.0,
+        default_steps=4,
+        default_cfg=1.0,
+        strengths="Sharp 4-step photorealism and strong prompt adherence; Apache 2.0 license.",
+        setup_note="Recommended via ComfyUI with NF4/GGUF quantized weights on 8–12 GB GPUs.",
+    ),
+    ImageModelPreset(
+        id="sd-3.5-medium",
+        name="Stable Diffusion 3.5 Medium",
+        hf_repo="stabilityai/stable-diffusion-3.5-medium",
+        hf_url="https://huggingface.co/stabilityai/stable-diffusion-3.5-medium",
+        backend="both",
+        tier="8–12 GB VRAM",
+        size_estimate="~5.5–7.5 GB",
+        vram_estimate_gb=8.0,
+        default_steps=28,
+        default_cfg=4.5,
+        strengths="Balanced 2.5B MMDiT model with clean text rendering and diverse artistic styles.",
+        setup_note="Works in ComfyUI or Python diffusers.",
+    ),
+]
+
+
+def get_image_presets_dict():
+    return [asdict(p) for p in IMAGE_MODEL_PRESETS]

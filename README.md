@@ -51,6 +51,13 @@ A hardware-aware catalog covering **CPU / 8 GB RAM**, **6 GB VRAM**, **8 GB VRAM
 
 ---
 
+### 05 / Image Studio
+Hardware-aware local image generation UI supporting **ComfyUI** (`127.0.0.1:8188`) and **Python Diffusers**:
+- Defaults to **[Ideogram 4.6 Dev (ComfyUI)](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy)** at the top (`int8` ~17.6 GB / `bf16` ~33.6 GB, ideal for 12–24+ GB GPUs), alongside recommended lower-VRAM models (**SDXL Turbo**, **Stable Diffusion 1.5**, **FLUX.1 Schnell**, and **SD 3.5 Medium**).
+- Includes **✨ ENHANCE PROMPT** (powered by your active local Ollama model), automatic Ollama VRAM unloading before generating, resolution/steps/CFG/seed controls, `.png` download, and a local gallery (`./playground/images/`).
+
+---
+
 ## Quick Start
 
 ### Windows
