@@ -17,7 +17,16 @@ from pydantic import BaseModel
 from config import DEFAULT_COMFYUI_URL, DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_COMPAT_URL, get_image_presets_dict, get_presets_dict
 from doc_utils import extract_text_from_upload, select_relevant_chunks
 from hardware import get_system_snapshot
-from image_service import IMAGES_DIR, check_comfyui_status, generate_image, is_diffusers_available, list_generated_images
+from image_service import (
+    IMAGES_DIR,
+    check_comfyui_status,
+    download_image_model,
+    generate_image,
+    is_diffusers_available,
+    is_hf_model_cached,
+    list_generated_images,
+    stream_install_diffusers_engine,
+)
 from llm_client import check_ollama_status, check_openai_compat_status, stream_chat
 from skills import INSTALLED_DIR, execute_tool, list_skills
 from skills.notes_export import create_docx_bytes
@@ -339,15 +348,36 @@ class ImageGenerateRequest(BaseModel):
     comfyui_url: str = DEFAULT_COMFYUI_URL
 
 
+class ImageDownloadRequest(BaseModel):
+    model_id: str
+
+
 @app.get("/api/image/status")
 async def api_image_status(comfyui_url: str = DEFAULT_COMFYUI_URL):
     comfy = await check_comfyui_status(comfyui_url)
+    presets = []
+    for p in get_image_presets_dict():
+        p["downloaded"] = is_hf_model_cached(p["hf_repo"])
+        presets.append(p)
     return {
         "comfyui": comfy,
         "diffusers_available": is_diffusers_available(),
-        "presets": get_image_presets_dict(),
+        "presets": presets,
         "gallery": list_generated_images(),
     }
+
+
+@app.post("/api/image/install-engine")
+async def api_image_install_engine():
+    async def gen():
+        async for ev in stream_install_diffusers_engine():
+            yield f"data: {json.dumps(ev)}\n\n"
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+@app.post("/api/image/download")
+async def api_image_download(req: ImageDownloadRequest):
+    return await download_image_model(req.model_id)
 
 
 @app.post("/api/image/generate")

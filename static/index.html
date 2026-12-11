@@ -324,11 +324,32 @@ ollama pull phi4-mini</code></pre>
           <div>
             <div class="welcome-kicker">GENERATIVE // LOCAL DIFFUSION &amp; COMFYUI</div>
             <h2>LOCAL IMAGE STUDIO</h2>
-            <p class="hint">Hardware-aware local image generation featuring <strong>Ideogram 4.6 Dev (ComfyUI)</strong> plus lightweight 6–8 GB VRAM models. Auto-unloads Ollama VRAM before generating.</p>
+            <p class="hint">Hardware-aware local image generation featuring <strong>Ideogram 4.6 Dev (ComfyUI)</strong> plus recommended 4–12 GB VRAM models. Auto-unloads Ollama VRAM before generating.</p>
           </div>
           <div class="whisper-controls">
             <span id="imgBackendStatus" class="status-pill">Checking ComfyUI / Diffusers...</span>
             <button id="imgRefreshBtn" class="btn-secondary">↻ CHECK ENGINES</button>
+          </div>
+        </div>
+
+        <div id="imgEngineBanner" class="download-banner" style="display: none; border: 1px solid var(--border-strong); border-radius: var(--radius);">
+          <div class="download-banner-info">
+            <strong>Local Image Engine (PyTorch + Diffusers) not installed yet</strong>
+            <span id="imgEngineInstallStatus" class="hint mono">Required for direct in-page image generation (SDXL Turbo, SD 1.5, SD 3.5). ~2.5 GB one-time install.</span>
+          </div>
+          <div class="download-banner-actions">
+            <button id="imgInstallEngineBtn" class="btn-primary">↓ INSTALL IMAGE ENGINE</button>
+          </div>
+        </div>
+
+        <div id="imgModelDownloadBanner" class="download-banner" style="display: none; border: 1px solid var(--border-strong); border-radius: var(--radius);">
+          <div class="download-banner-info">
+            <strong id="imgBannerTitle">Image model not downloaded yet</strong>
+            <span id="imgBannerMeta" class="hint mono"></span>
+          </div>
+          <div class="download-banner-actions">
+            <span id="imgBannerStatus" class="hint mono">Ready to download locally</span>
+            <button id="imgBannerDownloadBtn" class="btn-primary">↓ DOWNLOAD MODEL</button>
           </div>
         </div>
 

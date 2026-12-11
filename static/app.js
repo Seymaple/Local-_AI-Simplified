@@ -104,6 +104,14 @@ const els = {
   sendNotesToContextBtn: document.getElementById("sendNotesToContextBtn"),
   imgBackendStatus: document.getElementById("imgBackendStatus"),
   imgRefreshBtn: document.getElementById("imgRefreshBtn"),
+  imgEngineBanner: document.getElementById("imgEngineBanner"),
+  imgEngineInstallStatus: document.getElementById("imgEngineInstallStatus"),
+  imgInstallEngineBtn: document.getElementById("imgInstallEngineBtn"),
+  imgModelDownloadBanner: document.getElementById("imgModelDownloadBanner"),
+  imgBannerTitle: document.getElementById("imgBannerTitle"),
+  imgBannerMeta: document.getElementById("imgBannerMeta"),
+  imgBannerStatus: document.getElementById("imgBannerStatus"),
+  imgBannerDownloadBtn: document.getElementById("imgBannerDownloadBtn"),
   imgEnhancePromptBtn: document.getElementById("imgEnhancePromptBtn"),
   imgModelSelect: document.getElementById("imgModelSelect"),
   imgBackendSelect: document.getElementById("imgBackendSelect"),
@@ -1754,9 +1762,10 @@ function renderImagePresets(presets) {
 
   presets.forEach((p, idx) => {
     const fit = getImageModelFit(p);
+    const dlTag = p.downloaded ? "downloaded" : "not downloaded";
     const opt = document.createElement("option");
     opt.value = p.id;
-    opt.textContent = `${p.name}${idx === 0 ? " (Default)" : ""} — ${fit.label}`;
+    opt.textContent = `${p.name}${idx === 0 ? " (Default)" : ""} — ${dlTag} · ${fit.label}`;
     els.imgModelSelect.appendChild(opt);
 
     const card = document.createElement("div");
@@ -1769,15 +1778,22 @@ function renderImagePresets(presets) {
         <h4>${escapeHtml(p.name)}${idx === 0 ? ' <span class="skill-badge">DEFAULT</span>' : ""}</h4>
         <span class="fit-badge ${fit.cls}" title="${fit.note}">${fit.label}</span>
       </div>
-      <div class="hint mono">${escapeHtml(p.tier)} · ${escapeHtml(p.size_estimate)}</div>
+      <div class="hint mono">${escapeHtml(p.tier)} · ${p.downloaded ? "✓ DOWNLOADED" : "NOT DOWNLOADED"} · ${escapeHtml(p.size_estimate)}</div>
       <p class="hint">${escapeHtml(p.strengths)}</p>
       <div class="hint" style="font-size: 11.5px;"><strong>Setup:</strong> ${escapeHtml(p.setup_note)}</div>
       ${licenseHtml}
       <div class="section-row" style="margin-top: 4px;">
         <a href="${p.hf_url}" target="_blank" rel="noopener noreferrer" class="hint mono">Hugging Face ↗</a>
-        <button class="btn-mini select-img-model-btn">SELECT MODEL</button>
+        <div style="display:flex; gap:6px;">
+          <button class="btn-mini dl-img-model-btn">${p.downloaded ? "↻ RE-DOWNLOAD" : "↓ DOWNLOAD"}</button>
+          <button class="btn-mini select-img-model-btn">SELECT</button>
+        </div>
       </div>
+      <div class="hint mono img-card-dl-status"></div>
     `;
+    const dlBtn = card.querySelector(".dl-img-model-btn");
+    const dlStatus = card.querySelector(".img-card-dl-status");
+    dlBtn.addEventListener("click", () => downloadImagePreset(p.id, dlBtn, dlStatus));
     card.querySelector(".select-img-model-btn").addEventListener("click", () => {
       els.imgModelSelect.value = p.id;
       applySelectedImagePreset();
@@ -1794,6 +1810,23 @@ function renderImagePresets(presets) {
   applySelectedImagePreset();
 }
 
+function updateImageDownloadBanner() {
+  if (!els.imgModelDownloadBanner) return;
+  const p = imagePresetsCache.find((x) => x.id === els.imgModelSelect.value);
+  if (!p || p.downloaded) {
+    els.imgModelDownloadBanner.style.display = "none";
+    return;
+  }
+  const fit = getImageModelFit(p);
+  els.imgBannerTitle.textContent = `${p.name} is not downloaded yet`;
+  els.imgBannerMeta.textContent = `${p.size_estimate} · ${fit.label}`;
+  els.imgBannerStatus.textContent = p.id === "ideogram-4.6-dev-comfy"
+    ? "Downloads int8 weights to ./playground/comfy_models/"
+    : "Downloads to local Hugging Face cache";
+  els.imgBannerDownloadBtn.disabled = false;
+  els.imgModelDownloadBanner.style.display = "flex";
+}
+
 function applySelectedImagePreset() {
   const p = imagePresetsCache.find((x) => x.id === els.imgModelSelect.value);
   if (!p) return;
@@ -1801,6 +1834,32 @@ function applySelectedImagePreset() {
   els.imgCfgInput.value = p.default_cfg;
   if (p.backend === "comfyui") {
     els.imgBackendSelect.value = "comfyui";
+  } else if (p.backend === "both") {
+    els.imgBackendSelect.value = "diffusers";
+  }
+  updateImageDownloadBanner();
+}
+
+async function downloadImagePreset(modelId, btn, statusEl) {
+  btn.disabled = true;
+  statusEl.textContent = "Downloading from Hugging Face (this may take a few minutes)...";
+  try {
+    const res = await fetch("/api/image/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model_id: modelId }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      statusEl.textContent = `Download error: ${data.error}`;
+      return;
+    }
+    statusEl.textContent = "✓ Downloaded and ready!";
+    await loadImageStudio();
+  } catch (err) {
+    statusEl.textContent = `Download failed: ${err.message}`;
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -1813,11 +1872,59 @@ async function loadImageStudio() {
     const comfyUp = data.comfyui && data.comfyui.running;
     const diffUp = data.diffusers_available;
     els.imgBackendStatus.textContent = `ComfyUI: ${comfyUp ? "● Online" : "○ Offline (8188)"} · Diffusers: ${diffUp ? "● Ready" : "○ Not installed"}`;
+    if (els.imgEngineBanner) {
+      els.imgEngineBanner.style.display = diffUp ? "none" : "flex";
+    }
     renderImagePresets(imagePresetsCache);
     renderImageGallery(data.gallery || []);
   } catch (err) {
     els.imgBackendStatus.textContent = `Image status error: ${err.message}`;
   }
+}
+
+if (els.imgInstallEngineBtn) {
+  els.imgInstallEngineBtn.addEventListener("click", async () => {
+    els.imgInstallEngineBtn.disabled = true;
+    els.imgEngineInstallStatus.textContent = "Starting pip install (PyTorch + Diffusers)...";
+    try {
+      const resp = await fetch("/api/image/install-engine", { method: "POST" });
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n\n");
+        buf = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const ev = JSON.parse(line.slice(6));
+          if (ev.error) {
+            els.imgEngineInstallStatus.textContent = `Error: ${ev.error}`;
+            return;
+          }
+          if (ev.status) {
+            els.imgEngineInstallStatus.textContent = ev.status;
+          }
+        }
+      }
+      await loadImageStudio();
+    } catch (err) {
+      els.imgEngineInstallStatus.textContent = `Install failed: ${err.message}`;
+    } finally {
+      els.imgInstallEngineBtn.disabled = false;
+    }
+  });
+}
+
+if (els.imgBannerDownloadBtn) {
+  els.imgBannerDownloadBtn.addEventListener("click", () => {
+    const modelId = els.imgModelSelect.value;
+    if (modelId) {
+      downloadImagePreset(modelId, els.imgBannerDownloadBtn, els.imgBannerStatus);
+    }
+  });
 }
 
 if (els.imgModelSelect) {
